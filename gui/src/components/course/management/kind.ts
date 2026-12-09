@@ -1,5 +1,5 @@
 import type { LocaleMessage } from '@/utils/i18n'
-import type { CourseKind } from '@/apis/course-series'
+import type { CourseKind } from '@/apis/tutorial-course'
 import { ProjectType } from '@/apis/project'
 
 export const courseProjectTypes = {

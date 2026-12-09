@@ -7,16 +7,16 @@ import { isNavigationFailure } from 'vue-router'
 import { setupPageTests, mountPages, makeProject, signIn } from '@/apps/xbuilder/pages/test'
 import { OAuthFlow } from '@/utils/oauth'
 import * as projectApis from '@/apis/project'
-import * as courseSeriesApis from '@/apis/course-series'
-import type { CourseSeries, CourseSeriesUnit, UpdateCourseSeriesParams } from '@/apis/course-series'
+import * as courseSeriesApis from '@/apis/tutorial-course'
+import type { TutorialCourse, TutorialCourseUnit, UpdateTutorialCourseParams } from '@/apis/tutorial-course'
 import * as cloud from '@/models/common/cloud'
 import { toConfig } from '@/models/common/file'
 import { GameProject } from '@/models/game/project'
 import { defaultCourseThumbnail } from '@/components/project/common/default-course-thumbnail'
 import * as defaultProject from '@/components/project/game/default-project'
 import ThumbnailUploader from '@/components/course/management/ThumbnailUploader.vue'
-import CourseCreateModal from '@/components/course/management/CourseCreateModal.vue'
-import CourseSeriesDrawer from '@/components/course/management/CourseSeriesDrawer.vue'
+import LessonCreateModal from '@/components/course/management/LessonCreateModal.vue'
+import CourseDrawer from '@/components/course/management/CourseDrawer.vue'
 
 // These tests verify which editor URL management opens; the editor itself has its own route tests.
 vi.mock('../project/editor.vue', () => ({ default: { template: '<main />' } }))
@@ -37,36 +37,36 @@ function makeCourse(id: string, displayName: string): projectApis.ProjectData {
 
 /** A series in `units`, two by default, whose writes are answered when the test says. */
 function serveSeries(
-  units: CourseSeriesUnit[] = [
-    { id: 'basics', title: 'Basics', courses: ['alice/first-flight'] },
-    { id: 'arrival', title: 'Arrival', courses: ['alice/landing'] }
+  units: TutorialCourseUnit[] = [
+    { id: 'basics', title: 'Basics', lessons: ['alice/first-flight'] },
+    { id: 'arrival', title: 'Arrival', lessons: ['alice/landing'] }
   ]
 ) {
-  let series: CourseSeries = {
+  let series: TutorialCourse = {
     id: 'space',
     owner: 'alice',
     kind: 'guided',
     title: 'Space adventures',
     description: '',
     thumbnail: '',
-    courses: units.length === 0 ? ['alice/first-flight', 'alice/landing'] : units.flatMap((unit) => unit.courses),
+    lessons: units.length === 0 ? ['alice/first-flight', 'alice/landing'] : units.flatMap((unit) => unit.lessons),
     units,
     order: 1,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z'
   }
-  const courses = [
+  const lessons = [
     makeCourse('first-flight', 'First flight'),
     makeCourse('landing', 'Landing'),
     makeCourse('new-project-id', 'New course'),
     makeCourse('splashdown', 'Splashdown')
   ]
-  vi.mocked(courseSeriesApis.getCourseSeries).mockImplementation(async () => series)
-  vi.mocked(courseSeriesApis.listAllCourseSeriesCourses).mockImplementation(async () =>
-    series.courses.map((fullName) => courses.find((course) => `${course.owner}/${course.name}` === fullName)!)
+  vi.mocked(courseSeriesApis.getTutorialCourse).mockImplementation(async () => series)
+  vi.mocked(courseSeriesApis.listAllTutorialCourseLessons).mockImplementation(async () =>
+    series.lessons.map((fullName) => lessons.find((course) => `${course.owner}/${course.name}` === fullName)!)
   )
-  const writes: Array<{ params: UpdateCourseSeriesParams; answer: (ok?: boolean) => Promise<void> }> = []
-  vi.mocked(courseSeriesApis.updateCourseSeries).mockImplementation(
+  const writes: Array<{ params: UpdateTutorialCourseParams; answer: (ok?: boolean) => Promise<void> }> = []
+  vi.mocked(courseSeriesApis.updateTutorialCourse).mockImplementation(
     (_id, params) =>
       new Promise((resolve, reject) => {
         writes.push({
@@ -75,11 +75,11 @@ function serveSeries(
             if (!ok) reject(new Error('write failed'))
             else {
               const units = params.units ?? series.units
-              const courseFullNames = params.courses ?? series.courses
-              if (units.length > 0 && units.flatMap((unit) => unit.courses).join() !== courseFullNames.join()) {
-                reject(new Error('units do not match courses'))
+              const lessonFullNames = params.lessons ?? series.lessons
+              if (units.length > 0 && units.flatMap((unit) => unit.lessons).join() !== lessonFullNames.join()) {
+                reject(new Error('units do not match lessons'))
               } else {
-                series = { ...series, units, courses: courseFullNames }
+                series = { ...series, units, lessons: lessonFullNames }
                 resolve(series)
               }
             }
@@ -90,7 +90,7 @@ function serveSeries(
   )
   return {
     writes,
-    setSeries: (changes: Partial<CourseSeries>) => {
+    setSeries: (changes: Partial<TutorialCourse>) => {
       series = { ...series, ...changes }
     }
   }
@@ -150,16 +150,16 @@ describe('course management series page', () => {
 
   it('shares the series and its ordered projects between the gallery and management', async () => {
     serveSeries()
-    vi.mocked(courseSeriesApis.listAllCourseSeriesCourses).mockResolvedValue([
+    vi.mocked(courseSeriesApis.listAllTutorialCourseLessons).mockResolvedValue([
       makeCourse('first-flight', 'First flight'),
       { ...makeCourse('landing', 'Landing'), visibility: projectApis.Visibility.Private }
     ])
     await signIn({ canManageCourses: true })
-    const { router, wrapper } = await mountPages('/course-series/space')
+    const { router, wrapper } = await mountPages('/tutorials/courses/space')
     await vi.waitFor(() => expect(findByText('h3', 'Basics')).toBeDefined())
     expect(wrapper.find('[role="img"][aria-label="Public"]').exists()).toBe(false)
     expect(wrapper.find('[role="img"][aria-label="Private"]').exists()).toBe(false)
-    expect(courseSeriesApis.getCourseSeries).toHaveBeenCalledOnce()
+    expect(courseSeriesApis.getTutorialCourse).toHaveBeenCalledOnce()
     await router.push('/course-management/space')
     await vi.waitFor(() => expect(findByText('h3', 'Arrival')).toBeDefined())
     expect(
@@ -174,22 +174,22 @@ describe('course management series page', () => {
         .find('[role="img"][aria-label="Private"]')
         .exists()
     ).toBe(true)
-    expect(courseSeriesApis.getCourseSeries).toHaveBeenCalledOnce()
-    expect(courseSeriesApis.listAllCourseSeriesCourses).toHaveBeenCalledOnce()
+    expect(courseSeriesApis.getTutorialCourse).toHaveBeenCalledOnce()
+    expect(courseSeriesApis.listAllTutorialCourseLessons).toHaveBeenCalledOnce()
   })
 
   it('keeps local edits independent of shared cache updates', async () => {
     const { writes, setSeries } = serveSeries()
     const { wrapper } = await mountSeriesPage()
     const queryClient = wrapper.vm.$.appContext.provides.VUE_QUERY_CLIENT as QueryClient
-    const series = await courseSeriesApis.getCourseSeries('space')
-    const key = { seriesID: 'space', username: 'alice' }
-    queryClient.setQueryData(['course-series-courses', key], [makeCourse('splashdown', 'Splashdown')])
+    const series = await courseSeriesApis.getTutorialCourse('space')
+    const key = { courseID: 'space', username: 'alice' }
+    queryClient.setQueryData(['course-series-lessons', key], [makeCourse('splashdown', 'Splashdown')])
     queryClient.setQueryData(['course-series', key], {
       ...series,
       title: 'Shared cache update',
-      courses: ['alice/splashdown'],
-      units: [{ id: 'other', title: 'Other unit', courses: ['alice/splashdown'] }]
+      lessons: ['alice/splashdown'],
+      units: [{ id: 'other', title: 'Other unit', lessons: ['alice/splashdown'] }]
     })
     await flushPromises()
     expect(getByText('h1', 'Space adventures')).toBeDefined()
@@ -199,15 +199,13 @@ describe('course management series page', () => {
     await openUnitMenu('Arrival')
     await click(getByText('.ui-menu-item', 'Move up'))
     await writes[0].answer()
-    expect(writes[0].params.courses).toEqual(['alice/landing', 'alice/first-flight'])
+    expect(writes[0].params.lessons).toEqual(['alice/landing', 'alice/first-flight'])
     expect(getByText('h3', 'Arrival')).toBeDefined()
 
-    await click(getByText('button', 'Edit series'))
-    await vi.waitFor(() => expect(wrapper.findComponent(CourseSeriesDrawer).exists()).toBe(true))
+    await click(getByText('button', 'Edit course'))
+    await vi.waitFor(() => expect(wrapper.findComponent(CourseDrawer).exists()).toBe(true))
     setSeries({ title: 'Local title' })
-    wrapper
-      .findComponent(CourseSeriesDrawer)
-      .vm.$emit('resolved', { ...series, title: 'Local title', ...writes[0].params })
+    wrapper.findComponent(CourseDrawer).vm.$emit('resolved', { ...series, title: 'Local title', ...writes[0].params })
     await flushPromises()
     expect(getByText('h1', 'Local title')).toBeDefined()
   })
@@ -232,8 +230,8 @@ describe('course management series page', () => {
       vi.spyOn(defaultCourseThumbnail, 'arrayBuffer').mockResolvedValue(new Uint8Array([1, 2, 3]).buffer)
       const { wrapper, router } = await mountSeriesPage()
       await click(getUnitHeader('Basics').querySelector('button')!)
-      await vi.waitFor(() => expect(wrapper.findComponent(CourseCreateModal).exists()).toBe(true))
-      const modal = wrapper.getComponent(CourseCreateModal)
+      await vi.waitFor(() => expect(wrapper.findComponent(LessonCreateModal).exists()).toBe(true))
+      const modal = wrapper.getComponent(LessonCreateModal)
       await getInput('Project name').setValue('splashdown')
       await getInput('Title').setValue('Splashdown')
       expect(findByText('div[id]', 'Entrypoint')).toBeUndefined()
@@ -277,9 +275,9 @@ describe('course management series page', () => {
         expect(await toConfig(saveFiles.mock.calls[0][0]['index.json']!)).toEqual({
           entrypoint: '/'
         })
-      expect(writes[0].params.units?.[0].courses).toEqual(['alice/first-flight', 'alice/splashdown'])
+      expect(writes[0].params.units?.[0].lessons).toEqual(['alice/first-flight', 'alice/splashdown'])
       await writes[0].answer()
-      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/editor/alice/splashdown?series=space'))
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/editor/alice/splashdown?course=space'))
       await flushPromises()
     }
   )
@@ -289,17 +287,17 @@ describe('course management series page', () => {
     vi.spyOn(defaultCourseThumbnail, 'arrayBuffer').mockResolvedValue(new ArrayBuffer(0))
     const { wrapper } = await mountSeriesPage()
 
-    await click(getByText('button', 'Edit series'))
-    await vi.waitFor(() => expect(wrapper.findComponent(CourseSeriesDrawer).exists()).toBe(true))
+    await click(getByText('button', 'Edit course'))
+    await vi.waitFor(() => expect(wrapper.findComponent(CourseDrawer).exists()).toBe(true))
     await getInput('Title').setValue('Edited series title')
     await click(getByText('button', 'Cancel'))
-    await vi.waitFor(() => expect(wrapper.findComponent(CourseSeriesDrawer).exists()).toBe(false))
+    await vi.waitFor(() => expect(wrapper.findComponent(CourseDrawer).exists()).toBe(false))
 
     await click(getUnitHeader('Basics').querySelector('button')!)
-    await vi.waitFor(() => expect(wrapper.findComponent(CourseCreateModal).exists()).toBe(true))
+    await vi.waitFor(() => expect(wrapper.findComponent(LessonCreateModal).exists()).toBe(true))
     await getInput('Title').setValue('Unsaved course title')
     await click(getByText('button', 'Cancel'))
-    await vi.waitFor(() => expect(wrapper.findComponent(CourseCreateModal).exists()).toBe(false))
+    await vi.waitFor(() => expect(wrapper.findComponent(LessonCreateModal).exists()).toBe(false))
 
     expect(writes).toHaveLength(0)
     expect(projectApis.addProject).not.toHaveBeenCalled()
@@ -313,8 +311,8 @@ describe('course management series page', () => {
     const saveFile = vi.spyOn(cloud, 'saveFile').mockResolvedValue(thumbnail)
     vi.spyOn(cloud, 'selectFileWithUploadLimit').mockResolvedValue(new File(['new cover'], 'series.jpeg'))
 
-    await click(getByText('button', 'Edit series'))
-    const input = wrapper.getComponent(CourseSeriesDrawer).getComponent(ThumbnailUploader)
+    await click(getByText('button', 'Edit course'))
+    const input = wrapper.getComponent(CourseDrawer).getComponent(ThumbnailUploader)
     const previewUrl = () => input.get('img').attributes('src')
     await vi.waitFor(() => expect(previewUrl()).toMatch(/^blob:/))
     const initialPreview = previewUrl()
@@ -340,7 +338,7 @@ describe('course management series page', () => {
     const { router } = await mountSeriesPage()
     expect(cloud.cloudHelpers.universalUrlToWebUrl).toHaveBeenCalledWith(thumbnail)
     await click(document.querySelector('[aria-label^="Course item"]')!)
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/editor/alice/first-flight?series=space'))
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/editor/alice/first-flight?course=space'))
     finish()
     await flushPromises()
   })
@@ -349,8 +347,8 @@ describe('course management series page', () => {
     const { setSeries } = serveSeries()
     vi.mocked(projectApis.deleteProject).mockImplementation(async () => {
       setSeries({
-        courses: ['alice/landing'],
-        units: [{ id: 'arrival', title: 'Arrival', courses: ['alice/landing'] }]
+        lessons: ['alice/landing'],
+        units: [{ id: 'arrival', title: 'Arrival', lessons: ['alice/landing'] }]
       })
     })
     await mountSeriesPage()
@@ -358,7 +356,7 @@ describe('course management series page', () => {
     await click(item.querySelector('.corner-menu')!)
     await click(getByText('.ui-menu-item', 'Delete'))
     await click(getByText('button', 'Delete'))
-    await vi.waitFor(() => expect(document.body.textContent).toContain('Courses (1)'))
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Lessons (1)'))
     expect(projectApis.deleteProject).toHaveBeenCalledWith('alice', 'first-flight')
     expect(document.body.textContent).not.toContain('First flight')
   })
@@ -378,15 +376,15 @@ describe('course management series page', () => {
 
     await vi.waitFor(() => expect(writes).toHaveLength(2))
     expect(writes[1].params.units).toEqual([
-      { id: 'basics', title: 'Basics', courses: ['alice/first-flight', 'alice/landing'] }
+      { id: 'basics', title: 'Basics', lessons: ['alice/first-flight', 'alice/landing'] }
     ])
   })
 
   it('does not merge a deleted unit into another unit than the one asked about, as an edit failing may make it', async () => {
     const { writes } = serveSeries([
-      { id: 'basics', title: 'Basics', courses: ['alice/first-flight'] },
-      { id: 'arrival', title: 'Arrival', courses: ['alice/landing'] },
-      { id: 'homecoming', title: 'Homecoming', courses: ['alice/splashdown'] }
+      { id: 'basics', title: 'Basics', lessons: ['alice/first-flight'] },
+      { id: 'arrival', title: 'Arrival', lessons: ['alice/landing'] },
+      { id: 'homecoming', title: 'Homecoming', lessons: ['alice/splashdown'] }
     ])
     await mountSeriesPage()
 
@@ -404,7 +402,7 @@ describe('course management series page', () => {
     expect(getByText('h3', 'Arrival')).toBeDefined()
   })
 
-  it('writes the courses of the series with its units', async () => {
+  it('writes the lessons of the series with its units', async () => {
     const { writes } = serveSeries()
     await mountSeriesPage()
 
@@ -412,14 +410,14 @@ describe('course management series page', () => {
     await click(getByText('.ui-menu-item', 'Move up'))
     await writes[0].answer()
 
-    expect(writes[0].params.courses).toEqual(['alice/landing', 'alice/first-flight'])
+    expect(writes[0].params.lessons).toEqual(['alice/landing', 'alice/first-flight'])
     const headings = [...document.querySelectorAll('h3')].map((h3) => h3.textContent?.trim())
     expect(headings.filter((title) => title === 'Arrival' || title === 'Basics')).toEqual(['Arrival', 'Basics'])
   })
 
   it('preserves a new flat reorder while removing the final unit is still being saved', async () => {
     const { writes } = serveSeries([
-      { id: 'only', title: 'Only unit', courses: ['alice/first-flight', 'alice/landing'] }
+      { id: 'only', title: 'Only unit', lessons: ['alice/first-flight', 'alice/landing'] }
     ])
     await signIn({ canManageCourses: true })
     await mountPages('/course-management/space')
@@ -429,11 +427,11 @@ describe('course management series page', () => {
     sortable.option('onEnd')!.call(sortable, { oldDraggableIndex: 2, newDraggableIndex: 1 } as Sortable.SortableEvent)
     await flushPromises()
     await writes[0].answer()
-    expect(writes[0].params.courses).toEqual(['alice/landing', 'alice/first-flight'])
+    expect(writes[0].params.lessons).toEqual(['alice/landing', 'alice/first-flight'])
     await openUnitMenu('Only unit')
     await click(getByText('.ui-menu-item', 'Delete unit'))
     await click(getByText('button', 'Delete'))
-    expect(writes[1].params).toEqual({ units: [], courses: ['alice/landing', 'alice/first-flight'] })
+    expect(writes[1].params).toEqual({ units: [], lessons: ['alice/landing', 'alice/first-flight'] })
     const list = document.querySelector<HTMLElement>('ul[aria-label="Course list"]')!
     const titles = () => [...list.children].map((item) => item.textContent?.trim())
     expect(titles()).toEqual(['Landing', 'First flight'])
@@ -446,7 +444,7 @@ describe('course management series page', () => {
     expect(titles()).toEqual(['First flight', 'Landing'])
     await writes[1].answer()
     expect(titles()).toEqual(['First flight', 'Landing'])
-    expect(writes[2].params.courses).toEqual(['alice/first-flight', 'alice/landing'])
+    expect(writes[2].params.lessons).toEqual(['alice/first-flight', 'alice/landing'])
     await writes[2].answer()
     expect(titles()).toEqual(['First flight', 'Landing'])
   })
@@ -474,7 +472,7 @@ describe('course management series page', () => {
 
     expect(isNavigationFailure(await left)).toBe(true)
     expect(router.currentRoute.value.path).toBe('/course-management/space')
-    await vi.waitFor(() => expect(document.querySelector('input[placeholder="Enter course title"]')).not.toBeNull())
+    await vi.waitFor(() => expect(document.querySelector('input[placeholder="Enter the lesson title"]')).not.toBeNull())
   })
 
   it('opens no creation modal once the page is gone, though it was not left', async () => {
@@ -492,6 +490,6 @@ describe('course management series page', () => {
     await writes[0].answer()
     await new Promise((resolve) => setTimeout(resolve, 100))
 
-    expect(document.querySelector('input[placeholder="Enter course title"]')).toBeNull()
+    expect(document.querySelector('input[placeholder="Enter the lesson title"]')).toBeNull()
   })
 })

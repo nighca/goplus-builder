@@ -49,7 +49,7 @@ const emit = defineEmits<{
             :value="
               feedback != null && feedback !== ''
                 ? feedback
-                : $t({ en: `${completionTitle} course completed`, zh: `${completionTitle}课程已完成` })
+                : $t({ en: `${completionTitle} lesson completed`, zh: `${completionTitle}已完成` })
             "
           />
         </div>
@@ -62,7 +62,7 @@ const emit = defineEmits<{
             class="w-full!"
             @click="emit('resolved', 'next')"
           >
-            {{ $t({ en: 'Learn next course', zh: '学习下一个课程' }) }}
+            {{ $t({ en: 'Start next lesson', zh: '开始下一课' }) }}
           </UIButton>
           <UIButton
             v-radar="{ name: 'course-retry', desc: 'Restart the current Course' }"
