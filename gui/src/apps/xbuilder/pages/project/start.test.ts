@@ -101,7 +101,7 @@ describe('course start', () => {
     expect(copilotApis.generateCopilotMessage).not.toHaveBeenCalled()
   })
 
-  it('requires a series before loading the project', async () => {
+  it('requires a course before loading the project', async () => {
     await signIn()
     const path = '/project/alice/project-first-flight/start'
     const { router, wrapper } = await mountPages(path)

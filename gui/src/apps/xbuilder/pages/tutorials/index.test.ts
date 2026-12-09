@@ -5,7 +5,7 @@ import { setupPageTests, mountPages } from '@/apps/xbuilder/pages/test'
 describe('tutorials', () => {
   setupPageTests()
 
-  it('loads tutorial series and links to the selected series', async () => {
+  it('loads tutorial course and links to the selected course', async () => {
     const { wrapper, router } = await mountPages('/tutorials')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Space adventures'))
     expect(wrapper.text()).toContain('2 lessons')

@@ -5,14 +5,14 @@ import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import type { LocaleMessage } from '@/utils/i18n'
 import { Cancelled, capture, Exception } from '@/utils/exception'
 import { humanizeFileSize } from '@/utils/utils'
-import type { TutorialCourse } from '@/apis/tutorial-course'
+import type { Course } from '@/apis/course'
 import { UIButton, UIModal } from '@/components/ui'
 import CourseFileSteps, { type StepStatus } from './CourseFileSteps.vue'
-import { exportCourseFile, type CourseFileProgress, type CourseFileStep } from './course-series-file'
+import { exportCourseFile, type CourseFileProgress, type CourseFileStep } from './course-file'
 
 const props = defineProps<{
   visible: boolean
-  courseSeries: TutorialCourse
+  course: Course
 }>()
 
 const emit = defineEmits<{
@@ -46,7 +46,7 @@ const steps = computed(() => {
 
 onMounted(async () => {
   try {
-    const file = await exportCourseFile(props.courseSeries, {
+    const file = await exportCourseFile(props.course, {
       signal: ctrl.signal,
       onProgress: (p) => (progress.value = p)
     })
@@ -91,7 +91,7 @@ const summary = computed<LocaleMessage | null>(() => {
 
 <template>
   <UIModal
-    :radar="{ name: 'course-series-export-modal', desc: 'Dialog showing the export of a course file' }"
+    :radar="{ name: 'course-export-modal', desc: 'Dialog showing the export of a course file' }"
     :visible="visible"
     :mask-closable="false"
     @update:visible="handleClose"
@@ -99,7 +99,7 @@ const summary = computed<LocaleMessage | null>(() => {
     <div class="flex flex-col">
       <header class="flex h-14 items-center px-6">
         <h2 class="m-0 flex-1 truncate text-xl font-normal text-title">
-          {{ $t({ en: `Export "${courseSeries.title}"`, zh: `导出“${courseSeries.title}”` }) }}
+          {{ $t({ en: `Export "${course.title}"`, zh: `导出“${course.title}”` }) }}
         </h2>
       </header>
       <div class="flex flex-col gap-5 border-t border-dividing-line-2 px-6 py-5">

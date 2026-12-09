@@ -6,18 +6,18 @@ import { Visibility, type ProjectData } from '@/apis/project'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { UIIcon, UIImg } from '@/components/ui'
-import { courseItemHeight } from '@/components/course/card-layout'
+import { lessonItemHeight } from '@/components/course/card-layout'
 
 const props = defineProps<{
-  course: ProjectData
+  lesson: ProjectData
 }>()
 
 const { t } = useI18n()
-const isPublic = computed(() => props.course.visibility === Visibility.Public)
+const isPublic = computed(() => props.lesson.visibility === Visibility.Public)
 const visibilityLabel = computed(() => t(isPublic.value ? { en: 'Public', zh: '公开' } : { en: 'Private', zh: '私有' }))
 
 const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
-  const thumbnail = props.course.thumbnail
+  const thumbnail = props.lesson.thumbnail
   if (thumbnail == null || thumbnail === '') return null
   const file = createFileWithUniversalUrl(thumbnail)
   return file.url(onCleanup)
@@ -27,16 +27,16 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
 <template>
   <li
     class="course-item group relative w-58 flex-none flex flex-col overflow-hidden rounded-md border border-grey-400 cursor-pointer transition-shadow duration-200 hover:shadow-sm"
-    :style="{ height: `${courseItemHeight}px`, backgroundImage: `url(${stageBgUrl})` }"
+    :style="{ height: `${lessonItemHeight}px`, backgroundImage: `url(${stageBgUrl})` }"
   >
     <UIImg class="flex-auto w-full" :src="thumbnailUrl" size="cover" />
     <div class="relative h-14 w-full flex-none">
       <div class="absolute bottom-0 flex w-full items-center gap-1 bg-grey-100 p-4 text-lg text-title">
         <div
           class="min-w-0 overflow-hidden whitespace-nowrap text-ellipsis group-hover:whitespace-normal group-hover:line-clamp-2"
-          :title="course.displayName"
+          :title="lesson.displayName"
         >
-          {{ course.displayName }}
+          {{ lesson.displayName }}
         </div>
         <UIIcon
           :type="isPublic ? 'statePublic' : 'statePrivate'"

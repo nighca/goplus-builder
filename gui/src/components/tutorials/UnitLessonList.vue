@@ -1,24 +1,24 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { TutorialCourse } from '@/apis/tutorial-course'
+import type { Course } from '@/apis/course'
 import type { ProjectData } from '@/apis/project'
 import { UIEmpty, UITab, UITabs } from '@/components/ui'
 import { useRouteQueryParamInt } from '@/utils/route'
-import { getUnitLabel, resolveSeriesUnits } from './units'
+import { getUnitLabel, resolveCourseUnits } from './units'
 
 const props = defineProps<{
-  /** A series divided into units, which is shown one unit at a time, all its lessons at once. */
-  courseSeries: TutorialCourse
+  /** A course divided into units, which is shown one unit at a time, all its lessons at once. */
+  course: Course
   numInRow: number
   lessons: ProjectData[]
 }>()
 
 defineSlots<{
-  course(props: { course: ProjectData }): unknown
+  lesson(props: { lesson: ProjectData }): unknown
 }>()
 
-const units = computed(() => resolveSeriesUnits(props.courseSeries, props.lessons))
+const units = computed(() => resolveCourseUnits(props.course, props.lessons))
 const unitParam = useRouteQueryParamInt('unit', 1)
 const unitIndex = computed(() => Math.min(Math.max(unitParam.value - 1, 0), units.value.length - 1))
 const unit = computed(() => units.value[unitIndex.value] ?? null)
@@ -29,8 +29,8 @@ const unit = computed(() => units.value[unitIndex.value] ?? null)
     <UIEmpty v-if="unit == null" size="large" img="box">
       {{
         $t({
-          zh: `${courseSeries.title}暂无可学习的课`,
-          en: `${courseSeries.title} has no available lessons`
+          zh: `${course.title}暂无可学习的课`,
+          en: `${course.title} has no available lessons`
         })
       }}
     </UIEmpty>
@@ -57,8 +57,8 @@ const unit = computed(() => units.value[unitIndex.value] ?? null)
       </UITabs>
       <h3 class="mt-6 mb-4 text-lg font-semibold text-title">{{ unit.title }}</h3>
       <ul class="grid grid-cols-[repeat(var(--num-in-row),minmax(0,1fr))] gap-5" :style="{ '--num-in-row': numInRow }">
-        <template v-for="{ course } in unit.lessons" :key="course.id">
-          <slot name="course" :course="course" />
+        <template v-for="{ lesson } in unit.lessons" :key="lesson.id">
+          <slot name="lesson" :lesson="lesson" />
         </template>
       </ul>
     </template>

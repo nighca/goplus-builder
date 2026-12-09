@@ -5,14 +5,14 @@ import { UIButton, UIDropdown, UIIcon, UIMenu, UIMenuGroup, UIMenuItem } from '@
 defineProps<{
   unitIndex: number
   title: string
-  courseCount: number
+  lessonCount: number
   /** Whether the unit can be moved earlier, or later. */
   canMoveUp: boolean
   canMoveDown: boolean
 }>()
 
 const emit = defineEmits<{
-  createCourse: []
+  createLesson: []
   rename: []
   moveUp: []
   moveDown: []
@@ -30,14 +30,14 @@ const emit = defineEmits<{
     </span>
     <h3 class="m-0 min-w-0 truncate text-lg text-title">{{ title }}</h3>
     <span class="flex-none text-sm text-grey-800">
-      {{ $t({ en: `${courseCount} lesson${courseCount === 1 ? '' : 's'}`, zh: `${courseCount} 节课` }) }}
+      {{ $t({ en: `${lessonCount} lesson${lessonCount === 1 ? '' : 's'}`, zh: `${lessonCount} 节课` }) }}
     </span>
     <div class="ml-auto flex flex-none items-center gap-2">
       <UIButton
-        v-radar="{ name: 'create-course-in-unit-button', desc: 'Create a lesson at the end of the unit' }"
+        v-radar="{ name: 'create-lesson-in-unit-button', desc: 'Create a lesson at the end of the unit' }"
         type="neutral"
         size="small"
-        @click="emit('createCourse')"
+        @click="emit('createLesson')"
       >
         <template #icon><UIIcon type="plus" /></template>
         {{ $t({ en: 'Create lesson', zh: '新建一课' }) }}

@@ -8,7 +8,7 @@ export type StepStatus = 'pending' | 'running' | 'done' | 'failed' | 'stopped'
 import { computed } from 'vue'
 import type { LocaleMessage } from '@/utils/i18n'
 import { UIIcon } from '@/components/ui'
-import type { CourseFileProgress, CourseFileStep } from './course-series-file'
+import type { CourseFileProgress, CourseFileStep } from './course-file'
 
 const props = defineProps<{
   /** The steps, in order. */
