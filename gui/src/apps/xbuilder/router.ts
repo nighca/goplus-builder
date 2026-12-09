@@ -55,7 +55,7 @@ export function getLessonEditorRoute({ owner, name, courseID }: ProjectIdentifie
 }
 
 /** Optionally locate a lesson on its course page after its data loads. */
-export function getTutorialCoursePageRoute(courseID: string, lesson: ProjectIdentifier | null = null) {
+export function getCoursePageRoute(courseID: string, lesson: ProjectIdentifier | null = null) {
   const route = `/tutorials/courses/${encodeURIComponent(courseID)}`
   return lesson == null ? route : `${route}#lesson-${stringifyProjectFullName(lesson.owner, lesson.name)}`
 }
@@ -171,14 +171,6 @@ const routes: Array<RouteRecordRaw> = [
     path: '/project/:ownerInput/:nameInput/playground/:inPlaygroundPath*',
     component: () => import('./pages/project/playground.vue'),
     props: true
-  },
-  {
-    path: '/course-series/:courseIdInput',
-    redirect: (to) => ({
-      path: getTutorialCoursePageRoute(String(to.params.courseIdInput)),
-      query: to.query,
-      hash: to.hash.replace(/^#course-/, '#lesson-')
-    })
   },
   {
     path: '/tutorials/courses/:courseIdInput',

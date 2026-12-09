@@ -1,31 +1,31 @@
 <script lang="ts">
 import { onBeforeUnmount, onMounted, toValue, type WatchSource } from 'vue'
 import { useRouter } from 'vue-router'
-import type { TutorialCourse } from '@/apis/tutorial-course'
+import type { Course } from '@/apis/course'
 import { getCleanupSignal } from '@/utils/disposable'
 import { untilNotNull } from '@/utils/utils'
-import { findUnitIndexOfCourse, getSeriesUnits } from '@/components/tutorials/units'
-import { courseListRowsPerPage } from '@/components/tutorials/PagedLessonList.vue'
+import { findUnitIndexOfLesson, getCourseUnits } from '@/components/tutorials/units'
+import { lessonListRowsPerPage } from '@/components/tutorials/PagedLessonList.vue'
 
-/** On entry, locate the course from the hash in its unit or page, then clear the navigation hint. */
-function useCourseHashNavigation(courseSeries: WatchSource<TutorialCourse | null>, numInRow: WatchSource<number>) {
+/** On entry, locate the lesson from the hash in its unit or page, then clear the navigation hint. */
+function useCourseHashNavigation(courseSource: WatchSource<Course | null>, numInRow: WatchSource<number>) {
   const router = useRouter()
   const signal = getCleanupSignal(onBeforeUnmount)
   onMounted(async () => {
     const hash = router.currentRoute.value.hash
     if (!hash.startsWith('#lesson-')) return
-    const series = await untilNotNull(courseSeries, signal)
-    const courseFullName = hash.slice('#lesson-'.length)
+    const course = await untilNotNull(courseSource, signal)
+    const lessonFullName = hash.slice('#lesson-'.length)
     const query = { ...router.currentRoute.value.query }
-    if (series.lessons.includes(courseFullName)) {
+    if (course.lessons.includes(lessonFullName)) {
       delete query.unit
       delete query.p
-      if (series.units.length > 0) {
-        const index = findUnitIndexOfCourse(getSeriesUnits(series), courseFullName)
+      if (course.units.length > 0) {
+        const index = findUnitIndexOfLesson(getCourseUnits(course), lessonFullName)
         if (index > 0) query.unit = String(index + 1)
       } else {
         const page =
-          Math.floor(series.lessons.indexOf(courseFullName) / (toValue(numInRow) * courseListRowsPerPage)) + 1
+          Math.floor(course.lessons.indexOf(lessonFullName) / (toValue(numInRow) * lessonListRowsPerPage)) + 1
         if (page > 1) query.p = String(page)
       }
     }
@@ -42,7 +42,7 @@ import { useAsyncComputed, usePageTitle } from '@/utils/utils'
 import { useMessageHandle } from '@/utils/exception'
 import type { ProjectData } from '@/apis/project'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
-import { useCourseWithLessons } from '@/stores/tutorial-course'
+import { useCourseWithLessons } from '@/stores/course'
 import CenteredWrapper from '@/components/common/CenteredWrapper.vue'
 import CommunityNavbar from '@/components/community/CommunityNavbar.vue'
 import TextView from '@/components/community/TextView.vue'
@@ -62,28 +62,28 @@ const props = defineProps<{
 const tutorial = useTutorial()
 const ensureSignedIn = useEnsureSignedIn()
 
-const seriesWithCoursesQuery = useCourseWithLessons(() => props.courseIdInput)
+const courseWithLessonsQuery = useCourseWithLessons(() => props.courseIdInput)
 
 const {
-  data: seriesWithCourses,
-  error: courseSeriesError,
-  refetch: courseSeriesRefetch,
-  isLoading: courseSeriesIsLoading
-} = seriesWithCoursesQuery
-const courseSeries = computed(() => seriesWithCourses.value?.series ?? null)
-const lessons = computed(() => seriesWithCourses.value?.lessons ?? [])
+  data: courseWithLessons,
+  error: courseError,
+  refetch: courseRefetch,
+  isLoading: courseIsLoading
+} = courseWithLessonsQuery
+const course = computed(() => courseWithLessons.value?.course ?? null)
+const lessons = computed(() => courseWithLessons.value?.lessons ?? [])
 
 usePageTitle(() => {
   const parts = []
-  if (courseSeries.value != null) {
-    parts.push({ en: courseSeries.value.title, zh: courseSeries.value.title })
+  if (course.value != null) {
+    parts.push({ en: course.value.title, zh: course.value.title })
   }
   parts.push({ en: 'Tutorial Course', zh: '课程' })
   return parts
 })
 
 const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
-  const thumbnailUniversalUrl = courseSeries.value?.thumbnail
+  const thumbnailUniversalUrl = course.value?.thumbnail
   if (thumbnailUniversalUrl == null || thumbnailUniversalUrl === '') return null
   const thumbnail = createFileWithUniversalUrl(thumbnailUniversalUrl)
   return thumbnail.url(onCleanup)
@@ -91,29 +91,29 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
 
 const isDesktopLarge = useResponsive('desktop-large')
 const numInRow = computed(() => (isDesktopLarge.value ? 5 : 4))
-useCourseHashNavigation(courseSeries, numInRow)
+useCourseHashNavigation(course, numInRow)
 
-const { fn: handleCourseClick } = useMessageHandle(
-  async (event: MouseEvent, course: ProjectData, courseSeries: TutorialCourse) => {
+const { fn: handleLessonClick } = useMessageHandle(
+  async (event: MouseEvent, lesson: ProjectData, course: Course) => {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) {
       return
     }
 
     event.preventDefault()
-    const courseIdentifier = { owner: course.owner, name: course.name, courseID: courseSeries.id }
-    const destination = tutorial.getLessonStartRoute(courseIdentifier)
+    const lessonIdentifier = { owner: lesson.owner, name: lesson.name, courseID: course.id }
+    const destination = tutorial.getLessonStartRoute(lessonIdentifier)
     await ensureSignedIn({
       returnTo: destination,
       content: {
-        en: 'Sign in to start learning this course.',
+        en: 'Sign in to start this lesson.',
         zh: '登录后即可开始学习这节课。'
       }
     })
-    return tutorial.startLesson(courseIdentifier)
+    return tutorial.startLesson(lessonIdentifier)
   },
   {
-    en: 'Failed to start course',
-    zh: '开始课程失败'
+    en: 'Failed to start lesson',
+    zh: '开始这节课失败'
   }
 )
 </script>
@@ -125,9 +125,9 @@ const { fn: handleCourseClick } = useMessageHandle(
 
     <CenteredWrapper size="medium" class="my-6 flex-[1_0_auto]">
       <UICard class="h-[145px] flex gap-10 bg-grey-100 p-5">
-        <UILoading v-if="courseSeriesIsLoading" cover mask="solid" />
-        <UIError v-else-if="courseSeriesError != null" :retry="courseSeriesRefetch">
-          {{ $t(courseSeriesError.userMessage) }}
+        <UILoading v-if="courseIsLoading" cover mask="solid" />
+        <UIError v-else-if="courseError != null" :retry="courseRefetch">
+          {{ $t(courseError.userMessage) }}
         </UIError>
         <div
           class="flex-none w-35 aspect-4/3 overflow-hidden rounded-sm"
@@ -136,45 +136,40 @@ const { fn: handleCourseClick } = useMessageHandle(
           <UIImg class="h-full w-full" :src="thumbnailUrl" size="cover" />
         </div>
         <div class="flex-auto flex flex-col gap-3 overflow-hidden">
-          <template v-if="courseSeries != null">
+          <template v-if="course != null">
             <h2 class="flex-none overflow-hidden whitespace-nowrap text-ellipsis text-2xl text-title">
-              {{ courseSeries.title }}
+              {{ course.title }}
             </h2>
 
             <div
               v-radar="{
-                name: 'course-series-details',
+                name: 'course-details',
                 desc: 'Course description'
               }"
               class="flex-auto overflow-auto"
             >
-              <TextView
-                :text="courseSeries.description"
-                :placeholder="$t({ en: 'No description yet', zh: '暂无描述' })"
-              />
+              <TextView :text="course.description" :placeholder="$t({ en: 'No description yet', zh: '暂无描述' })" />
             </div>
           </template>
         </div>
       </UICard>
 
-      <template v-if="courseSeries != null">
+      <template v-if="course != null">
         <component
-          :is="courseSeries.units.length > 0 ? UnitLessonList : PagedLessonList"
+          :is="course.units.length > 0 ? UnitLessonList : PagedLessonList"
           class="mt-7"
-          :course-series="courseSeries"
+          :course="course"
           :num-in-row="numInRow"
           :lessons="lessons"
         >
-          <template #course="{ course }">
+          <template #lesson="{ lesson }">
             <!-- a tag are used for: link preview on hover, context menu support, and better accessibility -->
             <a
-              :href="
-                tutorial.getLessonStartRoute({ owner: course.owner, name: course.name, courseID: courseSeries.id })
-              "
+              :href="tutorial.getLessonStartRoute({ owner: lesson.owner, name: lesson.name, courseID: course.id })"
               class="no-underline"
-              @click="handleCourseClick($event, course, courseSeries)"
+              @click="handleLessonClick($event, lesson, course)"
             >
-              <LessonItem :course="course" />
+              <LessonItem :lesson="lesson" />
             </a>
           </template>
         </component>

@@ -1,47 +1,41 @@
 <script lang="ts" setup>
-import type { TutorialCourse } from '@/apis/tutorial-course'
+import type { Course } from '@/apis/course'
 import { useAsyncComputed } from '@/utils/utils'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { UIImg, UITag } from '@/components/ui'
-import { courseSeriesItemHeight } from '@/components/course/card-layout'
+import { courseCardHeight } from '@/components/course/card-layout'
 import { courseKindNames } from './kind'
 
 const props = defineProps<{
-  courseSeries: TutorialCourse
+  course: Course
 }>()
 
 const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
-  if (props.courseSeries.thumbnail === '') return null
-  const file = createFileWithUniversalUrl(props.courseSeries.thumbnail)
+  if (props.course.thumbnail === '') return null
+  const file = createFileWithUniversalUrl(props.course.thumbnail)
   return file.url(onCleanup)
 })
 </script>
 
 <template>
   <li
-    class="course-series-item relative flex w-58 flex-col overflow-hidden rounded-md border border-grey-400 cursor-pointer transition-shadow duration-200 hover:shadow-sm"
-    :style="{ height: `${courseSeriesItemHeight}px`, backgroundImage: `url(${stageBgUrl})` }"
+    class="course-card relative flex w-58 flex-col overflow-hidden rounded-md border border-grey-400 cursor-pointer transition-shadow duration-200 hover:shadow-sm"
+    :style="{ height: `${courseCardHeight}px`, backgroundImage: `url(${stageBgUrl})` }"
   >
     <UIImg class="flex-auto w-full" :src="thumbnailUrl" size="cover" />
-    <UITag
-      class="absolute top-3 left-3 bg-grey-100"
-      :color="courseSeries.kind === 'playground' ? 'primary' : 'default'"
-    >
-      {{ $t(courseKindNames[courseSeries.kind]) }}
+    <UITag class="absolute top-3 left-3 bg-grey-100" :color="course.kind === 'playground' ? 'primary' : 'default'">
+      {{ $t(courseKindNames[course.kind]) }}
     </UITag>
     <div class="h-20 w-full flex-none overflow-hidden bg-grey-100 p-4">
-      <h3
-        class="m-0 w-full overflow-hidden whitespace-nowrap text-lg text-title text-ellipsis"
-        :title="courseSeries.title"
-      >
-        {{ courseSeries.title }}
+      <h3 class="m-0 w-full overflow-hidden whitespace-nowrap text-lg text-title text-ellipsis" :title="course.title">
+        {{ course.title }}
       </h3>
       <div class="mt-1 text-sm text-hint-2">
         {{
           $t({
-            en: `${courseSeries.lessons.length} lesson${courseSeries.lessons.length !== 1 ? 's' : ''}`,
-            zh: `${courseSeries.lessons.length} 节课`
+            en: `${course.lessons.length} lesson${course.lessons.length !== 1 ? 's' : ''}`,
+            zh: `${course.lessons.length} 节课`
           })
         }}
       </div>
@@ -60,7 +54,7 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
   transition: 0.1s;
 }
 
-.course-series-item:hover .action-section :deep(.corner-menu) {
+.course-card:hover .action-section :deep(.corner-menu) {
   visibility: visible;
   opacity: 1;
 }

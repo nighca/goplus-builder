@@ -4,7 +4,7 @@ import { UIDropdown, UIIcon, UIMenu, UIMenuGroup, UIMenuItem } from '@/component
 
 withDefaults(
   defineProps<{
-    /** In a series divided into units, the other units the course can be moved to. */
+    /** In a course divided into units, the other units the course can be moved to. */
     moveTargets?: Array<{ unitIndex: number; label: LocaleMessage }>
     /** Whether a new unit can start at the course, which is then not the first of its unit. */
     canSplit?: boolean

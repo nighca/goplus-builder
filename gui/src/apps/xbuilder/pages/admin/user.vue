@@ -207,8 +207,8 @@ const adminRoleDescriptions: Record<ManagedAdminRole, { en: string; zh: string }
     zh: '管理公共素材库。'
   },
   courseAdmin: {
-    en: 'Manage courses and lessons.',
-    zh: '管理课程与课。'
+    en: 'Manage courses.',
+    zh: '管理课程。'
   },
   feedbackAdmin: {
     en: 'Review and handle user feedback.',
