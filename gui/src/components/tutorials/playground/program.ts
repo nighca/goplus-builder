@@ -7,31 +7,31 @@ import type { Copilot } from '@/components/copilot/copilot'
 import type { EditorState } from '@/components/editor/game/editor-state'
 import { RuntimeOutputKind } from '@/components/editor/game/runtime'
 
-export type PlaygroundCoursePresentationOptions = {
+export type PlaygroundLessonPresentationOptions = {
   buttonText: string | null
   signal: AbortSignal
 }
 
-export type PlaygroundCoursePresentation = {
-  showPrelude(messages: string[], options: PlaygroundCoursePresentationOptions): Promise<void>
-  showMessage(content: string, options: PlaygroundCoursePresentationOptions): Promise<void>
-  showVideo(videoName: string, options: PlaygroundCoursePresentationOptions): Promise<void>
+export type PlaygroundLessonPresentation = {
+  showPrelude(messages: string[], options: PlaygroundLessonPresentationOptions): Promise<void>
+  showMessage(content: string, options: PlaygroundLessonPresentationOptions): Promise<void>
+  showVideo(videoName: string, options: PlaygroundLessonPresentationOptions): Promise<void>
   revealSpotlight(target: string, tip: string, options: SpotlightOptions): Promise<void>
 }
 
-export type PlaygroundCourseCompletion = {
+export type PlaygroundLessonCompletion = {
   feedback: string | null
 }
 
-export type PlaygroundCourseProgramOptions = {
+export type PlaygroundLessonProgramOptions = {
   project: PlaygroundCourseProject
   editorState: EditorState
   copilot: Copilot
-  presentation: PlaygroundCoursePresentation
+  presentation: PlaygroundLessonPresentation
   waitForHostReady(signal: AbortSignal): Promise<void>
   onStarted(signal: AbortSignal): Promise<void>
   formatWorkspace(): Promise<void>
-  onCompleted(completion: PlaygroundCourseCompletion): void
+  onCompleted(completion: PlaygroundLessonCompletion): void
   onFailed(error: Exception): void
 }
 
@@ -39,18 +39,18 @@ export type PlaygroundCourseProgramOptions = {
  * Runs one Course's XGo program, providing capabilities and forwarding editor and Copilot events.
  * Completion or failure disposes Program; the Session keeps the editor available afterwards.
  */
-export class PlaygroundCourseProgram extends Disposable {
+export class PlaygroundLessonProgram extends Disposable {
   private executor: XGoExecutor
   private lastError: Exception | null = null
   private executorStarted: Promise<void> | null = null
 
-  constructor(private readonly options: PlaygroundCourseProgramOptions) {
+  constructor(private readonly options: PlaygroundLessonProgramOptions) {
     super()
     this.executor = new XGoExecutor({
       framework: createTutorialFramework(this.createHost()),
       onError: (phase, message) => {
         this.lastError = new DefaultException({
-          en: `Tutorial Course failed during ${phase}: ${message}`,
+          en: `Lesson failed during ${phase}: ${message}`,
           zh: `教程课程在${phase}阶段失败：${message}`
         })
       },
@@ -70,7 +70,7 @@ export class PlaygroundCourseProgram extends Disposable {
       await this.executorStarted
     } catch (e) {
       if (this.isDisposed) return
-      this.finishWithFailure(new ActionException(e, { en: 'Failed to start the course', zh: '无法启动课程' }))
+      this.finishWithFailure(new ActionException(e, { en: 'Failed to start the lesson', zh: '无法开始这节课' }))
     }
   }
 
@@ -170,11 +170,11 @@ export class PlaygroundCourseProgram extends Disposable {
     if (this.isDisposed) return
     if (reason === 'completed') {
       this.finishWithFailure(
-        new DefaultException({ en: 'Tutorial Course exited without completion', zh: '课程退出运行，但未完成' })
+        new DefaultException({ en: 'Lesson ended without completion', zh: '这节课已停止运行，但尚未完成' })
       )
     } else {
       this.finishWithFailure(
-        this.lastError ?? new DefaultException({ en: 'Tutorial Course exited with error', zh: '课程运行时发生错误' })
+        this.lastError ?? new DefaultException({ en: 'Lesson stopped with an error', zh: '这节课运行时发生错误' })
       )
     }
   }

@@ -2,15 +2,15 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActionException } from '@/utils/exception'
-import { getTutorialCourse, listAllTutorialCourseLessons } from '@/apis/tutorial-course'
+import { getCourse, listAllCourseLessons } from '@/apis/course'
 import { makeProject } from '@/apis/project-test'
 import { ProjectType } from '@/apis/project'
-import type { CourseWithLessons } from '@/stores/tutorial-course'
-import { importCourseFile, readCourseFile, type CourseArchive } from './course-series-file'
+import type { CourseWithLessons } from '@/stores/course'
+import { importCourseFile, readCourseFile, type CourseArchive } from './course-file'
 import CourseImportModal from './CourseImportModal.vue'
 
-vi.mock('@/apis/tutorial-course', () => ({ getTutorialCourse: vi.fn(), listAllTutorialCourseLessons: vi.fn() }))
-vi.mock('./course-series-file', () => ({ readCourseFile: vi.fn(), importCourseFile: vi.fn() }))
+vi.mock('@/apis/course', () => ({ getCourse: vi.fn(), listAllCourseLessons: vi.fn() }))
+vi.mock('./course-file', () => ({ readCourseFile: vi.fn(), importCourseFile: vi.fn() }))
 vi.mock('@/utils/i18n', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/utils/i18n')>()),
   useI18n: () => ({ t: (message: { en: string }) => message.en })
@@ -20,20 +20,20 @@ vi.mock('@/utils/query', () => ({ useQueryCache: () => ({ invalidate: vi.fn() })
 
 function archive(): CourseArchive {
   return {
-    series: { kind: 'guided', title: 'New lessons', description: '', thumbnail: null },
+    course: { kind: 'guided', title: 'New lessons', description: '', thumbnail: null },
     lessons: [{ project: { metadata: { type: ProjectType.GuidedCourse }, files: {} } }],
-    units: [{ title: 'Basics', courseCount: 1 }],
+    units: [{ title: 'Basics', lessonCount: 1 }],
     projects: []
   }
 }
 
 function makeTarget(): CourseWithLessons {
   return {
-    series: {
+    course: {
       id: '1',
       owner: 'alice',
       kind: 'guided',
-      title: 'Old series',
+      title: 'Old course',
       description: '',
       order: 1,
       thumbnail: '',
@@ -60,15 +60,15 @@ function makeTarget(): CourseWithLessons {
 
 async function open(target: CourseWithLessons | null) {
   if (target != null) {
-    vi.mocked(getTutorialCourse).mockResolvedValue(target.series)
-    vi.mocked(listAllTutorialCourseLessons).mockResolvedValue(target.lessons)
+    vi.mocked(getCourse).mockResolvedValue(target.course)
+    vi.mocked(listAllCourseLessons).mockResolvedValue(target.lessons)
   }
   const wrapper = mount(CourseImportModal, {
     props: {
       visible: true,
-      file: new File([], 'test.xbcs.zip'),
-      courseSeries: target?.series ?? null,
-      newCourseOrder: target?.series.order ?? 3
+      file: new File([], 'test.xbc.zip'),
+      course: target?.course ?? null,
+      newCourseOrder: target?.course.order ?? 3
     },
     global: {
       mocks: { $t: (message: { en: string }) => message.en },
@@ -93,14 +93,14 @@ describe('course import confirmation', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.mocked(readCourseFile).mockResolvedValue(archive())
-    vi.mocked(importCourseFile).mockResolvedValue({ series: makeTarget().series, retainedProjects: [] })
+    vi.mocked(importCourseFile).mockResolvedValue({ course: makeTarget().course, retainedProjects: [] })
   })
 
   it('previews the import as private drafts and allows cancellation before writing', async () => {
     const wrapper = await open(null)
     expect(wrapper.get('h2').text()).toBe('Import as a new course')
     expect(wrapper.text()).toContain('New lessons')
-    expect(wrapper.text()).toContain('1 course')
+    expect(wrapper.text()).toContain('1 lesson')
     expect(wrapper.text()).toContain('private drafts')
     expect(wrapper.get<HTMLInputElement>('input').element.checked).toBe(false)
     await wrapper.get('button').trigger('click')
@@ -112,11 +112,11 @@ describe('course import confirmation', () => {
   it('names the projects to be deleted and publishes all lessons only when selected', async () => {
     const target = makeTarget()
     const wrapper = await open(target)
-    expect(wrapper.get('h2').text()).toBe('Import into "Old series"')
+    expect(wrapper.get('h2').text()).toBe('Import into "Old course"')
     expect(wrapper.text()).toContain('alice/old-course')
     const signal = vi.mocked(readCourseFile).mock.calls[0][1]?.signal
-    expect(getTutorialCourse).toHaveBeenCalledExactlyOnceWith(target.series.id, signal)
-    expect(listAllTutorialCourseLessons).toHaveBeenCalledExactlyOnceWith(target.series.id, signal)
+    expect(getCourse).toHaveBeenCalledExactlyOnceWith(target.course.id, signal)
+    expect(listAllCourseLessons).toHaveBeenCalledExactlyOnceWith(target.course.id, signal)
     await wrapper.get('input').setValue(true)
     expect(wrapper.text()).toContain('will be public')
     const submit = wrapper.findAll('button').find((button) => button.text() === 'Import')!
@@ -127,7 +127,7 @@ describe('course import confirmation', () => {
       expect.objectContaining({
         owner: 'alice',
         target,
-        newCourseOrder: target.series.order,
+        newCourseOrder: target.course.order,
         createReleases: true,
         signal: expect.any(AbortSignal)
       })
@@ -137,15 +137,15 @@ describe('course import confirmation', () => {
 
   it('cancels the target reads before the author confirms the import', async () => {
     const target = makeTarget()
-    vi.mocked(getTutorialCourse).mockImplementationOnce(
+    vi.mocked(getCourse).mockImplementationOnce(
       (_id, signal) =>
         new Promise((_resolve, reject) => {
           signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
         })
     )
     const wrapper = await open(target)
-    const signal = vi.mocked(getTutorialCourse).mock.calls[0][1]!
-    expect(listAllTutorialCourseLessons).toHaveBeenCalledExactlyOnceWith(target.series.id, signal)
+    const signal = vi.mocked(getCourse).mock.calls[0][1]!
+    expect(listAllCourseLessons).toHaveBeenCalledExactlyOnceWith(target.course.id, signal)
     expect(wrapper.get('ol').text()).toContain('Check the lessons')
     await wrapper.get('button').trigger('click')
     expect(signal.aborted).toBe(true)
@@ -193,7 +193,7 @@ describe('course import confirmation', () => {
     }
   )
 
-  it('prevents cancellation once the series write starts', async () => {
+  it('prevents cancellation once the course write starts', async () => {
     let finish!: (value: Awaited<ReturnType<typeof importCourseFile>>) => void
     vi.mocked(importCourseFile).mockImplementation(async (_archive, options) => {
       options.onProgress?.({ step: 'commit', done: 0, total: 0, files: null })
@@ -209,17 +209,17 @@ describe('course import confirmation', () => {
     wrapper.getComponent({ name: 'UIModal' }).vm.$emit('update:visible', false)
     expect(vi.mocked(importCourseFile).mock.calls[0][1].signal!.aborted).toBe(false)
     expect(wrapper.emitted('cancelled')).toBeUndefined()
-    finish({ series: makeTarget().series, retainedProjects: [] })
+    finish({ course: makeTarget().course, retainedProjects: [] })
     await flushPromises()
     await wrapper.get('button').trigger('click')
-    expect(wrapper.emitted('resolved')).toEqual([[makeTarget().series]])
+    expect(wrapper.emitted('resolved')).toEqual([[makeTarget().course]])
     wrapper.unmount()
   })
 
-  it('lists the retained projects and returns the successfully replaced series on Done', async () => {
+  it('lists the retained projects and returns the successfully replaced course on Done', async () => {
     const target = makeTarget()
-    const imported = { ...target.series, title: 'New lessons' }
-    vi.mocked(importCourseFile).mockResolvedValue({ series: imported, retainedProjects: ['alice/old-course'] })
+    const imported = { ...target.course, title: 'New lessons' }
+    vi.mocked(importCourseFile).mockResolvedValue({ course: imported, retainedProjects: ['alice/old-course'] })
     const wrapper = await open(target)
     await wrapper
       .findAll('button')
@@ -235,9 +235,9 @@ describe('course import confirmation', () => {
     wrapper.unmount()
   })
 
-  it('rejects replacing a series with an archive of a different kind before writing', async () => {
+  it('rejects replacing a course with an archive of a different kind before writing', async () => {
     const target = makeTarget()
-    target.series.kind = 'playground'
+    target.course.kind = 'playground'
     const wrapper = await open(target)
     expect(wrapper.text()).toContain('cannot replace')
     expect(wrapper.find('input').exists()).toBe(false)

@@ -1,14 +1,14 @@
 <script lang="ts" setup>
 /**
- * Import a course file, into a series or as a new one, showing each step as it goes: the file is read and
- * checked, what it would change is confirmed, and then it is imported. It can be cancelled until the series is switched
+ * Import a course file, into a course or as a new one, showing each step as it goes: the file is read and
+ * checked, what it would change is confirmed, and then it is imported. It can be cancelled until the course is switched
  * to the imported lessons; what was written by then is undone.
  */
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { Cancelled, capture, DefaultException, Exception } from '@/utils/exception'
-import { getTutorialCourse, listAllTutorialCourseLessons, type TutorialCourse } from '@/apis/tutorial-course'
-import { useLessonChangesInCourse, type CourseWithLessons } from '@/stores/tutorial-course'
+import { getCourse, listAllCourseLessons, type Course } from '@/apis/course'
+import { useLessonChangesInCourse, type CourseWithLessons } from '@/stores/course'
 import { useSignedIn } from '@/stores/user'
 import { UIButton, UICheckbox, UIModal } from '@/components/ui'
 import CourseFileSteps, { type StepStatus } from './CourseFileSteps.vue'
@@ -18,21 +18,21 @@ import {
   type CourseFileProgress,
   type CourseFileStep,
   type CourseArchive
-} from './course-series-file'
+} from './course-file'
 import { courseKindNames } from './kind'
 
 const props = defineProps<{
   visible: boolean
   file: File
-  /** The series to import into, replacing its lessons, or null to import as a new series. */
-  courseSeries: TutorialCourse | null
-  /** The `order` of a new series. */
+  /** The course to import into, replacing its lessons, or null to import as a new course. */
+  course: Course | null
+  /** The `order` of a new course. */
   newCourseOrder: number
 }>()
 
 const emit = defineEmits<{
   cancelled: []
-  resolved: [result: TutorialCourse]
+  resolved: [result: Course]
 }>()
 
 const i18n = useI18n()
@@ -48,14 +48,14 @@ const prepared = shallowRef<{
 } | null>(null)
 const archive = computed(() => prepared.value?.archive ?? null)
 const target = computed(() => prepared.value?.target ?? null)
-const result = shallowRef<TutorialCourse | null>(null)
+const result = shallowRef<Course | null>(null)
 const message = shallowRef<LocaleMessage | null>(null)
 const cancelling = ref(false)
 const createReleases = ref(false)
 const ctrl = new AbortController()
 
 const running = computed(() => phase.value === 'reading' || phase.value === 'importing')
-// Once the series may hold the imported lessons, stopping would leave the import part done.
+// Once the course may hold the imported lessons, stopping would leave the import part done.
 const canCancel = computed(
   () =>
     !cancelling.value &&
@@ -64,10 +64,10 @@ const canCancel = computed(
 
 const stepLabels: Record<CourseFileStep, LocaleMessage> = {
   read: { en: 'Read the file', zh: '读取文件' },
-  check: { en: 'Check the lessons', zh: '检查课程' },
+  check: { en: 'Check the lessons', zh: '检查要导入的课' },
   upload: { en: 'Upload and create the projects', zh: '上传并创建项目' },
   commit: { en: 'Update the course', zh: '更新课程' },
-  cleanup: { en: 'Delete the old lessons', zh: '删除原有课程' },
+  cleanup: { en: 'Delete the old lessons', zh: '删除原有的课' },
   undo: { en: 'Undo what was written', zh: '撤销已写入的内容' },
   download: { en: 'Download', zh: '下载' },
   pack: { en: 'Pack', zh: '打包' }
@@ -126,23 +126,23 @@ onMounted(async () => {
     const { signal } = ctrl
     const content = await readCourseFile(props.file, { signal, onProgress: handleProgress })
     signal.throwIfAborted()
-    const courseSeries = props.courseSeries
-    if (courseSeries != null) {
+    const destination = props.course
+    if (destination != null) {
       handleProgress({ step: 'check', done: 0, total: 0, files: null })
-      const [series, lessons] = await Promise.all([
-        getTutorialCourse(courseSeries.id, signal),
-        listAllTutorialCourseLessons(courseSeries.id, signal)
+      const [course, lessons] = await Promise.all([
+        getCourse(destination.id, signal),
+        listAllCourseLessons(destination.id, signal)
       ])
       signal.throwIfAborted()
-      if (series.kind !== content.series.kind) {
-        const from = courseKindNames[content.series.kind]
-        const to = courseKindNames[series.kind]
+      if (course.kind !== content.course.kind) {
+        const from = courseKindNames[content.course.kind]
+        const to = courseKindNames[course.kind]
         throw new DefaultException({
           en: `A ${from.en} course file cannot replace a ${to.en} course.`,
           zh: `${from.zh}课程文件无法替换${to.zh}课程。`
         })
       }
-      prepared.value = { archive: content, target: { series, lessons } }
+      prepared.value = { archive: content, target: { course, lessons } }
     } else {
       prepared.value = { archive: content, target: null }
     }
@@ -164,7 +164,7 @@ async function handleImport() {
   phase.value = 'importing'
   progress.value = { step: 'upload', done: 0, total: 0, files: null }
   try {
-    const { series, retainedProjects } = await importCourseFile(data.archive, {
+    const { course, retainedProjects } = await importCourseFile(data.archive, {
       owner,
       target: data.target,
       newCourseOrder: props.newCourseOrder,
@@ -172,7 +172,7 @@ async function handleImport() {
       signal: ctrl.signal,
       onProgress: handleProgress
     })
-    result.value = series
+    result.value = course
     if (retainedProjects.length > 0) {
       message.value = {
         en: `These old projects could not be removed: ${retainedProjects.join(', ')}.`,
@@ -185,7 +185,7 @@ async function handleImport() {
       phase.value = 'cancelled'
     } else fail(e)
   } finally {
-    if (data.target != null) invalidateLessons(data.target.series.id)
+    if (data.target != null) invalidateLessons(data.target.course.id)
   }
 }
 
@@ -217,24 +217,24 @@ onUnmounted(() => {
 })
 
 const title = computed(() => {
-  const courseSeries = target.value?.series ?? props.courseSeries
-  return courseSeries == null
+  const course = target.value?.course ?? props.course
+  return course == null
     ? i18n.t({ en: 'Import as a new course', zh: '导入为新的课程' })
-    : i18n.t({ en: `Import into "${courseSeries.title}"`, zh: `导入到“${courseSeries.title}”` })
+    : i18n.t({ en: `Import into "${course.title}"`, zh: `导入到“${course.title}”` })
 })
 
 /** What confirming the import would change, sentence by sentence. */
 const changes = computed<LocaleMessage[]>(() => {
   const content = archive.value
   if (content == null) return []
-  const fileTitle = content.series.title
-  const courseCount = content.lessons.length
+  const fileTitle = content.course.title
+  const lessonCount = content.lessons.length
   const unitCount = content.units.length
-  const kind = courseKindNames[content.series.kind]
+  const kind = courseKindNames[content.course.kind]
   const sentences: LocaleMessage[] = [
     {
-      en: `“${fileTitle}” · ${kind.en} · ${courseCount} ${courseCount === 1 ? 'course' : 'lessons'} · ${unitCount} ${unitCount === 1 ? 'unit' : 'units'}`,
-      zh: `“${fileTitle}” · ${kind.zh} · ${courseCount} 节课 · ${unitCount} 个单元`
+      en: `“${fileTitle}” · ${kind.en} · ${lessonCount} ${lessonCount === 1 ? 'lesson' : 'lessons'} · ${unitCount} ${unitCount === 1 ? 'unit' : 'units'}`,
+      zh: `“${fileTitle}” · ${kind.zh} · ${lessonCount} 节课 · ${unitCount} 个单元`
     }
   ]
   if (target.value == null) {
@@ -245,8 +245,8 @@ const changes = computed<LocaleMessage[]>(() => {
   } else {
     sentences.push(
       {
-        en: `The file will replace the title, description, cover, units, and lessons of “${target.value.series.title}”. The course will keep its current position.`,
-        zh: `文件中的标题、简介、封面、单元和课将替换“${target.value.series.title}”的对应内容。该课程在列表中的位置保留。`
+        en: `The file will replace the title, description, cover, units, and lessons of “${target.value.course.title}”. The course will keep its current position.`,
+        zh: `文件中的标题、简介、封面、单元和课将替换“${target.value.course.title}”的对应内容。该课程在列表中的位置保留。`
       },
       { en: 'This cannot be undone.', zh: '此操作不可撤销。' }
     )
@@ -259,7 +259,7 @@ const summary = computed<LocaleMessage | null>(() => {
   if (imported == null) return null
   const count = imported.lessons.length
   return {
-    en: `Imported "${imported.title}" with ${count} ${count === 1 ? 'course' : 'lessons'}.`,
+    en: `Imported "${imported.title}" with ${count} ${count === 1 ? 'lesson' : 'lessons'}.`,
     zh: `已导入“${imported.title}”，共 ${count} 节课。`
   }
 })
@@ -267,7 +267,7 @@ const summary = computed<LocaleMessage | null>(() => {
 
 <template>
   <UIModal
-    :radar="{ name: 'course-series-import-modal', desc: 'Dialog showing the import of a course file' }"
+    :radar="{ name: 'course-import-modal', desc: 'Dialog showing the import of a course file' }"
     :visible="visible"
     :mask-closable="false"
     @update:visible="handleClose"
@@ -288,14 +288,14 @@ const summary = computed<LocaleMessage | null>(() => {
             <p>
               {{
                 $t({
-                  en: 'Importing this file will delete the following course projects.',
+                  en: 'Importing this file will delete the following lesson projects.',
                   zh: `以下 ${target.lessons.length} 个现有课程项目将被删除：`
                 })
               }}
             </p>
             <ul class="mt-2 list-disc pl-5">
-              <li v-for="course in target.lessons" :key="course.id">
-                {{ course.displayName }} ({{ course.owner }}/{{ course.name }})
+              <li v-for="lesson in target.lessons" :key="lesson.id">
+                {{ lesson.displayName }} ({{ lesson.owner }}/{{ lesson.name }})
               </li>
             </ul>
           </div>
@@ -314,7 +314,7 @@ const summary = computed<LocaleMessage | null>(() => {
             >
               {{
                 $t({
-                  en: 'Create an initial release for every imported course',
+                  en: 'Create an initial release for every imported lesson',
                   zh: '为本次导入的每节课创建首次发布'
                 })
               }}
@@ -322,8 +322,8 @@ const summary = computed<LocaleMessage | null>(() => {
             <p class="text-sm text-grey-700">
               {{
                 createReleases
-                  ? $t({ en: 'Every imported course will be public.', zh: '本次导入的所有课程都将公开。' })
-                  : $t({ en: 'The imported lessons will be private drafts.', zh: '本次导入的课程将保存为私有草稿。' })
+                  ? $t({ en: 'Every imported lesson will be public.', zh: '本次导入的课都将公开。' })
+                  : $t({ en: 'The imported lessons will be private drafts.', zh: '本次导入的课将保存为私有草稿。' })
               }}
             </p>
           </div>

@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { File, fromBlob } from '@/models/common/file'
 import { Video } from '@/models/playground-course/video'
 import { cloudHelpers } from '@/models/common/cloud'
-import CoursePlaygroundVideoModal from '@/components/tutorials/playground/CoursePlaygroundVideoModal.vue'
-import CourseResourceCard from './CourseResourceCard.vue'
-import CourseResourcePreviewModal from './CourseResourcePreviewModal.vue'
+import LessonPlaygroundVideoModal from '@/components/tutorials/playground/LessonPlaygroundVideoModal.vue'
+import CourseProjectResourceCard from './CourseProjectResourceCard.vue'
+import CourseProjectResourcePreviewModal from './CourseProjectResourcePreviewModal.vue'
 
 enableAutoUnmount(afterEach)
 
@@ -46,8 +46,8 @@ describe('Course video resources', () => {
     async (dimensions) => {
       const resource = remoteVideo()
       if (dimensions != null) resource.setDimensions(dimensions.width, dimensions.height)
-      const preview = mount(CourseResourcePreviewModal, { props: { visible: true, resource }, global })
-      const player = mount(CoursePlaygroundVideoModal, {
+      const preview = mount(CourseProjectResourcePreviewModal, { props: { visible: true, resource }, global })
+      const player = mount(LessonPlaygroundVideoModal, {
         props: { visible: true, video: resource, buttonText: null },
         global
       })
@@ -67,7 +67,7 @@ describe('Course video resources', () => {
   )
 
   it('loads card thumbnails progressively with CORS and metadata preload', async () => {
-    const wrapper = mount(CourseResourceCard, { props: { resource: remoteVideo() }, global })
+    const wrapper = mount(CourseProjectResourceCard, { props: { resource: remoteVideo() }, global })
     await flushPromises()
     expect(wrapper.get('video').attributes()).toMatchObject({
       src: 'https://example.com/lesson.mp4#t=0.1',
@@ -80,7 +80,7 @@ describe('Course video resources', () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:unsaved')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     const resource = new Video('local', fromBlob('local.mp4', new Blob(['video'], { type: 'video/mp4' })))
-    const wrapper = mount(CourseResourcePreviewModal, { props: { visible: false, resource }, global })
+    const wrapper = mount(CourseProjectResourcePreviewModal, { props: { visible: false, resource }, global })
     await wrapper.setProps({ visible: true })
     await flushPromises()
     const video = wrapper.get('video')
@@ -92,7 +92,10 @@ describe('Course video resources', () => {
   })
 
   it('uses native controls for the remote resource preview', async () => {
-    const wrapper = mount(CourseResourcePreviewModal, { props: { visible: true, resource: remoteVideo() }, global })
+    const wrapper = mount(CourseProjectResourcePreviewModal, {
+      props: { visible: true, resource: remoteVideo() },
+      global
+    })
     await flushPromises()
     expect(wrapper.get('video').attributes()).toMatchObject({
       src: 'https://example.com/lesson.mp4',

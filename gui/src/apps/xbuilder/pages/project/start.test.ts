@@ -71,7 +71,7 @@ describe('course start', () => {
     expect(router.currentRoute.value.fullPath).toBe(start)
   })
 
-  it('preserves the series while Guided opens the project it teaches', async () => {
+  it('preserves the course while Guided opens the project it teaches', async () => {
     await signIn()
     const course = {
       ...makeProject('project-first-flight'),
@@ -92,7 +92,7 @@ describe('course start', () => {
     expect(stored.__value__).toEqual({ owner: 'alice', name: course.name, courseID: 'space' })
   })
 
-  it.each(['other', 'PROJECT-FIRST-FLIGHT'])('rejects a nonmatching series address %s before loading', async (name) => {
+  it.each(['other', 'PROJECT-FIRST-FLIGHT'])('rejects a nonmatching course address %s before loading', async (name) => {
     await signIn()
     const path = `/project/alice/${name}/start?course=space`
     const { router, wrapper } = await mountPages(path)
@@ -101,7 +101,7 @@ describe('course start', () => {
     expect(projectApis.getProject).not.toHaveBeenCalled()
   })
 
-  it('requires a series before loading the project', async () => {
+  it('requires a course before loading the project', async () => {
     await signIn()
     const path = '/project/alice/project-first-flight/start'
     const { router, wrapper } = await mountPages(path)

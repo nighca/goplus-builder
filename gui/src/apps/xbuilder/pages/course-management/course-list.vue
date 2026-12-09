@@ -6,9 +6,9 @@ import { DefaultException, useMessageHandle } from '@/utils/exception'
 import { useQuery } from '@/utils/query'
 import { usePageTitle } from '@/utils/utils'
 import { useDragSortable } from '@/utils/drag-and-drop'
-import type { CourseKind } from '@/apis/tutorial-course'
-import { listSignedInUserTutorialCourses, type TutorialCourse } from '@/apis/tutorial-course'
-import { useLessonChangesInCourse, useDeleteCourse, useUpdateCourse } from '@/stores/tutorial-course'
+import type { CourseKind } from '@/apis/course'
+import { listSignedInUserCourses, type Course } from '@/apis/course'
+import { useLessonChangesInCourse, useDeleteCourse, useUpdateCourse } from '@/stores/course'
 import {
   UIButton,
   UIEmpty,
@@ -23,14 +23,14 @@ import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
 import CourseItem from '@/components/course/management/CourseItem.vue'
 import CourseItemCornerMenu from '@/components/course/management/CourseItemCornerMenu.vue'
 import CourseDrawer from '@/components/course/management/CourseDrawer.vue'
-import { useCourseFileActions } from '@/components/course/management/series-file-actions'
+import { useCourseFileActions } from '@/components/course/management/course-file-actions'
 import { usePageModals } from '@/components/course/management/page-modals'
-import { deleteCourseWithLessons } from '@/components/course/management/series-deletion'
+import { deleteCourseWithLessons } from '@/components/course/management/course-deletion'
 import {
-  createSeriesOrderWriter,
-  getNextSeriesOrder,
-  planSeriesOrder
-} from '@/components/course/management/series-order'
+  createCourseOrderWriter,
+  getNextCourseOrder,
+  planCourseOrder
+} from '@/components/course/management/course-order'
 import ListControls from '@/components/course/management/ListControls.vue'
 import ListSections from '@/components/course/management/ListSections.vue'
 import {
@@ -50,11 +50,11 @@ const m = useMessage()
 const confirm = useConfirmDialog()
 const route = useRoute()
 const router = useRouter()
-const updateTutorialCourse = useUpdateCourse()
+const updateCourse = useUpdateCourse()
 const { invalidateLessons } = useLessonChangesInCourse()
-const deleteTutorialCourse = useDeleteCourse()
+const deleteCourse = useDeleteCourse()
 const fileActions = useCourseFileActions()
-const invokeSeriesDrawer = useModal(CourseDrawer)
+const invokeCourseDrawer = useModal(CourseDrawer)
 const { keepPageFor } = usePageModals()
 
 // Written like the search and the sort, replacing the history entry instead of adding one.
@@ -72,11 +72,11 @@ function handleKindFilterUpdate(value: string) {
   if (value === 'all' || value === 'guided' || value === 'playground') kindFilter.value = value
 }
 
-/** Every series of the author, in the order learners see them. */
-async function listAllSeries(signal: AbortSignal) {
-  const all: TutorialCourse[] = []
+/** Every course of the author, in the order learners see them. */
+async function listAllCourses(signal: AbortSignal) {
+  const all: Course[] = []
   for (let pageIndex = 1; ; pageIndex++) {
-    const { data, total } = await listSignedInUserTutorialCourses(
+    const { data, total } = await listSignedInUserCourses(
       { pageIndex, pageSize: 100, orderBy: 'order', sortOrder: 'asc' },
       signal
     )
@@ -85,52 +85,52 @@ async function listAllSeries(signal: AbortSignal) {
   }
 }
 
-const seriesQueryRet = useQuery({
-  queryFn: (ctx) => listAllSeries(ctx.signal),
+const courseQueryRet = useQuery({
+  queryFn: (ctx) => listAllCourses(ctx.signal),
   failureSummaryMessage: {
     en: 'Failed to load course',
     zh: '加载课程失败'
   }
 })
 
-/** The series as shown, which a drag reorders before the server has the new order. */
-const allSeries = shallowRef<TutorialCourse[]>([])
-watch(seriesQueryRet.data, (data) => (allSeries.value = data ?? []), { immediate: true })
+/** The course as shown, which a drag reorders before the server has the new order. */
+const allCourses = shallowRef<Course[]>([])
+watch(courseQueryRet.data, (data) => (allCourses.value = data ?? []), { immediate: true })
 
-// A new series goes after the others, which have to be known first.
-const canAddSeries = computed(() => seriesQueryRet.data.value != null)
+// A new course goes after the others, which have to be known first.
+const canAddCourse = computed(() => courseQueryRet.data.value != null)
 
 const { query, sortBy } = useListViewQuery()
 
-const shownSeries = computed(() => {
+const shownCourses = computed(() => {
   const kind = kindFilter.value
-  return allSeries.value.filter(
-    (series) =>
-      (kind === 'all' || series.kind === kind) && matchesQuery([series.title, series.description], query.value)
+  return allCourses.value.filter(
+    (course) =>
+      (kind === 'all' || course.kind === kind) && matchesQuery([course.title, course.description], query.value)
   )
 })
 
 const sections = computed(() => {
-  if (sortBy.value === 'title') return sectionByTitle(shownSeries.value, (series) => series.title)
-  if (sortBy.value === 'updatedAt') return sectionByUpdatedAt(shownSeries.value, (series) => series.updatedAt)
+  if (sortBy.value === 'title') return sectionByTitle(shownCourses.value, (course) => course.title)
+  if (sortBy.value === 'updatedAt') return sectionByUpdatedAt(shownCourses.value, (course) => course.updatedAt)
   return []
 })
 
 const listRef = ref<HTMLElement>()
-// TODO: Reorder in one request once the backend offers one. Until then each series is updated on its own, a few at a
+// TODO: Reorder in one request once the backend offers one. Until then each course is updated on its own, a few at a
 // time with the rest queued, and a failure leaves the others updated.
-const writeSeriesOrder = createSeriesOrderWriter((id, order) => updateTutorialCourse(id, { order }), 5)
+const writeCourseOrder = createCourseOrderWriter((id, order) => updateCourse(id, { order }), 5)
 
 const handleSorted = useMessageHandle(
   async (oldIndex: number, newIndex: number) => {
-    const reordered = [...shownSeries.value]
+    const reordered = [...shownCourses.value]
     const [moved] = reordered.splice(oldIndex, 1)
     reordered.splice(newIndex, 0, moved)
-    const { series, updates } = planSeriesOrder(allSeries.value, reordered)
-    allSeries.value = series
-    const results = await writeSeriesOrder(updates)
+    const { courses, updates } = planCourseOrder(allCourses.value, reordered)
+    allCourses.value = courses
+    const results = await writeCourseOrder(updates)
     if (results.some((result) => result.status === 'rejected')) {
-      seriesQueryRet.refetch()
+      courseQueryRet.refetch()
       throw new DefaultException({
         en: 'Some courses could not be moved; the order shown is the one saved.',
         zh: '部分课程没能调整位置，现在显示的是已保存的顺序。'
@@ -140,62 +140,62 @@ const handleSorted = useMessageHandle(
   { en: 'Failed to reorder courses', zh: '调整课程顺序失败' }
 ).fn
 
-useDragSortable(shownSeries, listRef, {
+useDragSortable(shownCourses, listRef, {
   ghostClass: 'sortable-ghost-item',
   onSorted: handleSorted
 })
 
-function handleOpen(courseSeries: TutorialCourse) {
-  router.push(getCourseManagementRoute(courseSeries.id))
+function handleOpen(course: Course) {
+  router.push(getCourseManagementRoute(course.id))
 }
 
 const handleCreate = useMessageHandle(async () => {
   const kind = kindFilter.value === 'all' ? 'guided' : kindFilter.value
   const created = await keepPageFor(
-    invokeSeriesDrawer({ courseSeries: null, kind, order: getNextSeriesOrder(allSeries.value) })
+    invokeCourseDrawer({ course: null, kind, order: getNextCourseOrder(allCourses.value) })
   )
-  // Courses are created in their series, so the new series is opened for them.
+  // Courses are created in their course, so the new course is opened for them.
   await router.push(getCourseManagementRoute(created.id))
 }).fn
 
-const handleEdit = useMessageHandle(async (courseSeries: TutorialCourse) => {
-  await keepPageFor(invokeSeriesDrawer({ courseSeries, kind: courseSeries.kind, order: courseSeries.order }))
-  seriesQueryRet.refetch()
+const handleEdit = useMessageHandle(async (course: Course) => {
+  await keepPageFor(invokeCourseDrawer({ course, kind: course.kind, order: course.order }))
+  courseQueryRet.refetch()
 }).fn
 
 const handleImport = useMessageHandle(async () => {
   try {
-    await keepPageFor(fileActions.importAsNewSeries(getNextSeriesOrder(allSeries.value)))
+    await keepPageFor(fileActions.importAsNewCourse(getNextCourseOrder(allCourses.value)))
   } finally {
     // A cancelled or failed import may have left something its undoing could not.
-    seriesQueryRet.refetch()
+    courseQueryRet.refetch()
   }
 }).fn
 
 const handleRemove = useMessageHandle(
-  async (courseSeries: TutorialCourse) => {
-    const courseCount = courseSeries.lessons.length
+  async (course: Course) => {
+    const lessonCount = course.lessons.length
     await keepPageFor(
       confirm({
         type: 'warning',
         title: i18n.t({ en: 'Delete course', zh: '删除课程' }),
         content: i18n.t({
-          en: `Delete "${courseSeries.title}" and its ${courseCount} lesson${courseCount === 1 ? '' : 's'}? This cannot be undone.`,
-          zh: `确定删除“${courseSeries.title}”及其中的 ${courseCount} 节课吗？此操作不可撤销。`
+          en: `Delete "${course.title}" and its ${lessonCount} lesson${lessonCount === 1 ? '' : 's'}? This cannot be undone.`,
+          zh: `确定删除“${course.title}”及其中的 ${lessonCount} 节课吗？此操作不可撤销。`
         }),
         confirmText: i18n.t({ en: 'Delete', zh: '删除' })
       })
     )
     try {
       await m.withLoading(
-        deleteCourseWithLessons(courseSeries.id, deleteTutorialCourse),
+        deleteCourseWithLessons(course.id, deleteCourse),
         i18n.t({ en: 'Deleting course', zh: '删除课程中' })
       )
     } catch (error) {
       invalidateLessons()
       throw error
     } finally {
-      seriesQueryRet.refetch()
+      courseQueryRet.refetch()
     }
   },
   { en: 'Failed to delete course', zh: '删除课程失败' }
@@ -219,7 +219,7 @@ const handleRemove = useMessageHandle(
       <UIButton
         v-radar="{ name: 'import-button', desc: 'Click to create a course from a course file' }"
         type="neutral"
-        :disabled="!canAddSeries"
+        :disabled="!canAddCourse"
         @click="handleImport"
       >
         <template #icon><UIIcon type="upload" /></template>
@@ -228,7 +228,7 @@ const handleRemove = useMessageHandle(
       <UIButton
         v-radar="{ name: 'create-button', desc: 'Click to create a course' }"
         type="primary"
-        :disabled="!canAddSeries"
+        :disabled="!canAddCourse"
         @click="handleCreate"
       >
         <template #icon><UIIcon type="plus" /></template>
@@ -242,11 +242,11 @@ const handleRemove = useMessageHandle(
       :placeholder="$t({ en: 'Search courses', zh: '搜索课程' })"
     />
 
-    <ListResultWrapper :query-ret="seriesQueryRet" :height="400">
+    <ListResultWrapper :query-ret="courseQueryRet" :height="400">
       <template #empty>
         <UIEmpty size="large">{{ $t({ en: 'No courses yet', zh: '还没有课程' }) }}</UIEmpty>
       </template>
-      <UIEmpty v-if="shownSeries.length === 0" size="large">
+      <UIEmpty v-if="shownCourses.length === 0" size="large">
         {{
           query.trim() !== ''
             ? $t({ en: 'No courses found', zh: '没有找到相关的课程' })
@@ -262,21 +262,17 @@ const handleRemove = useMessageHandle(
         <template #default="{ section }">
           <ul class="m-0 flex flex-wrap gap-5 p-0">
             <CourseItem
-              v-for="courseSeries in section.items"
-              :key="courseSeries.id"
+              v-for="course in section.items"
+              :key="course.id"
               v-radar="{
-                name: 'course-series-item',
-                desc: 'Click to open the courses of the series',
-                attrs: { name: courseSeries.title }
+                name: 'course-card',
+                desc: 'Click to open the course',
+                attrs: { name: course.title }
               }"
-              :course-series="courseSeries"
-              @click="handleOpen(courseSeries)"
+              :course="course"
+              @click="handleOpen(course)"
             >
-              <CourseItemCornerMenu
-                :course-series="courseSeries"
-                @edit="handleEdit(courseSeries)"
-                @remove="handleRemove(courseSeries)"
-              />
+              <CourseItemCornerMenu :course="course" @edit="handleEdit(course)" @remove="handleRemove(course)" />
             </CourseItem>
           </ul>
         </template>
@@ -284,25 +280,21 @@ const handleRemove = useMessageHandle(
       <ul
         v-else
         ref="listRef"
-        v-radar="{ name: 'course-series-list', desc: 'Courses, which can be dragged to reorder' }"
+        v-radar="{ name: 'course-list', desc: 'Courses, which can be dragged to reorder' }"
         class="m-0 flex flex-wrap gap-5 p-0"
       >
         <CourseItem
-          v-for="courseSeries in shownSeries"
-          :key="courseSeries.id"
+          v-for="course in shownCourses"
+          :key="course.id"
           v-radar="{
-            name: 'course-series-item',
-            desc: 'Click to open the courses of the series',
-            attrs: { name: courseSeries.title }
+            name: 'course-card',
+            desc: 'Click to open the course',
+            attrs: { name: course.title }
           }"
-          :course-series="courseSeries"
-          @click="handleOpen(courseSeries)"
+          :course="course"
+          @click="handleOpen(course)"
         >
-          <CourseItemCornerMenu
-            :course-series="courseSeries"
-            @edit="handleEdit(courseSeries)"
-            @remove="handleRemove(courseSeries)"
-          />
+          <CourseItemCornerMenu :course="course" @edit="handleEdit(course)" @remove="handleRemove(course)" />
         </CourseItem>
       </ul>
     </ListResultWrapper>

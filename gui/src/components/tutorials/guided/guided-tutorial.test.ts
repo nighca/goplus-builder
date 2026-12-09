@@ -16,7 +16,7 @@ vi.mock('@/stores/user', () => ({ useSignedIn: () => makeSignedInMock(auth, user
 enableAutoUnmount(afterEach)
 
 const metadata = { id: 'course', name: 'lesson', owner: 'alice', displayName: 'First' }
-const series = { id: 'series' }
+const course = { id: 'course' }
 let courseData: ProjectSerialized<Metadata>
 let tutorial: GuidedTutorial
 let replace: ReturnType<typeof vi.fn>
@@ -75,19 +75,19 @@ beforeEach(() => {
 
 describe('Guided Tutorial persistence and identity', () => {
   it('starts and persists a course before user information loads', async () => {
-    await tutorial.enterLesson(courseData, series.id, new AbortController().signal)
+    await tutorial.enterLesson(courseData, course.id, new AbortController().signal)
     expect(auth.data.value).toBeNull()
     expect(copilot.startSession).toHaveBeenCalledOnce()
     expect(JSON.parse(sessionStorage.getItem('builder-guided-course-project')!)).toEqual({
       __user__: 'alice',
-      __value__: { owner: metadata.owner, name: metadata.name, courseID: series.id }
+      __value__: { owner: metadata.owner, name: metadata.name, courseID: course.id }
     })
   })
 
   it('starts a course at its entrypoint with the authored prompt and current project title', async () => {
     const entrypoint = '/editor/alice/sample'
     courseData.files['index.json'] = fromConfig('index.json', { entrypoint })
-    await tutorial.enterLesson(courseData, series.id, new AbortController().signal)
+    await tutorial.enterLesson(courseData, course.id, new AbortController().signal)
     expect(replace).toHaveBeenCalledWith(entrypoint)
     expect(copilot.startSession).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -96,7 +96,7 @@ describe('Guided Tutorial persistence and identity', () => {
       })
     )
     expect(copilot.startSession.mock.lastCall?.[0].description).toContain(`<course-id>${metadata.id}</course-id>`)
-    expect(tutorial.currentLesson).toEqual({ owner: metadata.owner, name: metadata.name, courseID: series.id })
+    expect(tutorial.currentLesson).toEqual({ owner: metadata.owner, name: metadata.name, courseID: course.id })
     expect(JSON.parse(sessionStorage.getItem('builder-guided-course-project')!).__value__).toEqual(
       tutorial.currentLesson
     )
@@ -105,14 +105,14 @@ describe('Guided Tutorial persistence and identity', () => {
   })
 
   it('clears persisted identities when the course ends', async () => {
-    await tutorial.enterLesson(courseData, series.id, new AbortController().signal)
+    await tutorial.enterLesson(courseData, course.id, new AbortController().signal)
     tutorial.endCurrentLesson()
     expect(tutorial.currentLesson).toBeNull()
     expect(sessionStorage.getItem('builder-guided-course-project')).toBeNull()
   })
 
   it('does not restore another account’s course', async () => {
-    await tutorial.enterLesson(courseData, series.id, new AbortController().signal)
+    await tutorial.enterLesson(courseData, course.id, new AbortController().signal)
     username.value = 'bob'
     expect(tutorial.currentLesson).toBeNull()
   })

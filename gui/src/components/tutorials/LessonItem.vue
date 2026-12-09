@@ -4,14 +4,14 @@ import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import { useAsyncComputed } from '@/utils/utils'
 import { UIImg } from '@/components/ui'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
-import { courseItemHeight } from '@/components/course/card-layout'
+import { lessonItemHeight } from '@/components/course/card-layout'
 
 const props = defineProps<{
-  course: ProjectData
+  lesson: ProjectData
 }>()
 
 const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
-  const thumbnailUniversalUrl = props.course.thumbnail
+  const thumbnailUniversalUrl = props.lesson.thumbnail
   if (thumbnailUniversalUrl === '') return null
   const thumbnail = createFileWithUniversalUrl(thumbnailUniversalUrl)
   return thumbnail.url(onCleanup)
@@ -20,9 +20,9 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
 
 <template>
   <li
-    v-radar="{ name: 'course-item', desc: 'Start this lesson', attrs: { name: props.course.displayName } }"
+    v-radar="{ name: 'course-item', desc: 'Start this lesson', attrs: { name: props.lesson.displayName } }"
     class="group w-58 overflow-hidden rounded-md border border-grey-400 transition-all duration-200 hover:cursor-pointer hover:shadow-sm flex flex-col"
-    :style="{ height: `${courseItemHeight}px`, backgroundImage: `url(${stageBgUrl})` }"
+    :style="{ height: `${lessonItemHeight}px`, backgroundImage: `url(${stageBgUrl})` }"
   >
     <UIImg class="flex-auto w-full" :src="thumbnailUrl" size="cover" />
 
@@ -30,9 +30,9 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
       <div class="absolute bottom-0 w-full bg-grey-100 p-4 text-lg text-title">
         <div
           class="overflow-hidden whitespace-nowrap text-ellipsis group-hover:whitespace-normal group-hover:line-clamp-2"
-          :title="course.displayName"
+          :title="lesson.displayName"
         >
-          {{ course.displayName }}
+          {{ lesson.displayName }}
         </div>
       </div>
     </div>

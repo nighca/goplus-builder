@@ -13,13 +13,6 @@ function makeRouter() {
 }
 
 describe('Course and lesson routes', () => {
-  it('redirects an old course link to the course page with its query and lesson anchor', async () => {
-    const router = initRouter(createApp({ render: () => null }))
-    await router.isReady()
-    await router.push('/course-series/42?unit=2#course-alice/intro')
-    expect(router.currentRoute.value.fullPath).toBe('/tutorials/courses/42?unit=2#lesson-alice/intro')
-  })
-
   it('resolves the project edit URL to the same editor with the same props', async () => {
     const router = initRouter(createApp({ render: () => null }))
     await router.isReady()

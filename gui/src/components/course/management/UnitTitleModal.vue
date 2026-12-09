@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { courseUnitTitleMaxLength } from '@/apis/tutorial-course'
+import { courseUnitTitleMaxLength } from '@/apis/course'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { UIButton, UIForm, UIFormItem, UIFormModal, UITextInput, useForm } from '@/components/ui'
 

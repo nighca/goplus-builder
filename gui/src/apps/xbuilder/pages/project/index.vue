@@ -49,11 +49,11 @@ usePageTitle(() => {
 async function getProjectDetailsComponent(type: ProjectType) {
   switch (type) {
     case ProjectType.Game:
-      return (await import('@/components/project/game/GameDetails.vue')).default
+      return (await import('@/components/project/game/GameProjectDetails.vue')).default
     case ProjectType.GuidedCourse:
-      return (await import('@/components/project/guided-course/GuidedCourseDetails.vue')).default
+      return (await import('@/components/project/guided-course/GuidedCourseProjectDetails.vue')).default
     case ProjectType.PlaygroundCourse:
-      return (await import('@/components/project/playground-course/PlaygroundCourseDetails.vue')).default
+      return (await import('@/components/project/playground-course/PlaygroundCourseProjectDetails.vue')).default
     default:
       throw new Error(`Unsupported project type: ${type}`)
   }

@@ -2,22 +2,22 @@
 import { onUnmounted } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
-import type { CourseKind, TutorialCourse } from '@/apis/tutorial-course'
+import type { CourseKind, Course } from '@/apis/course'
 import { Visibility, projectNameMaxLength, projectDisplayNameMaxLength } from '@/apis/project'
 import { GuidedCourseProject } from '@/models/guided-course/project'
 import { saveFile, saveFiles } from '@/models/common/cloud'
-import { useUpdateCourse } from '@/stores/tutorial-course'
-import { createStarterCourseFiles } from '@/components/editor/playground-course/starter'
+import { useUpdateCourse } from '@/stores/course'
+import { createStarterLessonFiles } from '@/components/editor/playground-course/starter'
 import { defaultCourseThumbnail } from '@/components/project/common/default-course-thumbnail'
 import { createDefaultProject } from '@/components/project/game/default-project'
 import { UIButton, UIForm, UIFormItem, UIFormModal, UITextInput, useForm, useMessage } from '@/components/ui'
 import ThumbnailUploader from './ThumbnailUploader.vue'
-import { CourseCreation } from './course-creation'
+import { LessonCreation } from './lesson-creation'
 import { courseProjectTypes } from './kind'
 
 const props = defineProps<{
   visible: boolean
-  series: TutorialCourse
+  course: Course
   unitID?: string | null
 }>()
 
@@ -29,7 +29,7 @@ const emit = defineEmits<{
 const i18n = useI18n()
 const m = useMessage()
 
-const creation = new CourseCreation(props.series.id, useUpdateCourse(), props.unitID)
+const creation = new LessonCreation(props.course.id, useUpdateCourse(), props.unitID)
 onUnmounted(() => creation.abandon())
 
 const form = useForm({
@@ -76,7 +76,7 @@ async function buildStarterContent(kind: CourseKind) {
   }
   const project = await createDefaultProject('', '', [])
   try {
-    const { fileCollection } = await saveFiles(createStarterCourseFiles(project.exportFiles()))
+    const { fileCollection } = await saveFiles(createStarterLessonFiles(project.exportFiles()))
     return fileCollection
   } finally {
     project.dispose()
@@ -92,19 +92,19 @@ function handleClose() {
 const handleSubmit = useMessageHandle(
   async () => {
     const { name, title, thumbnail } = form.value
-    const { course } = await m.withLoading(
+    const { project } = await m.withLoading(
       creation.run(async () => ({
-        type: courseProjectTypes[props.series.kind],
+        type: courseProjectTypes[props.course.kind],
         visibility: Visibility.Private,
         name,
         displayName: title,
         thumbnail: await saveFile(thumbnail),
-        files: await buildStarterContent(props.series.kind)
+        files: await buildStarterContent(props.course.kind)
       })),
       i18n.t({ en: 'Creating lesson', zh: '正在创建这节课' })
     )
     m.success(i18n.t({ en: 'Lesson created', zh: '这节课已创建' }))
-    emit('resolved', course.name)
+    emit('resolved', project.name)
   },
   {
     en: 'Failed to create lesson',
@@ -120,7 +120,7 @@ function submitIfIdle() {
 
 <template>
   <UIFormModal
-    :radar="{ name: 'course-create-modal', desc: 'Create a course project' }"
+    :radar="{ name: 'lesson-create-modal', desc: 'Create a lesson project' }"
     :visible="visible"
     :title="$t({ en: 'Create lesson', zh: '新建一课' })"
     class="w-120 max-w-[calc(100vw-2rem)]"
@@ -130,13 +130,13 @@ function submitIfIdle() {
       <UIFormItem path="name" :label="$t({ en: 'Project name', zh: '项目名' })">
         <UITextInput
           v-model:value="form.value.name"
-          v-radar="{ name: 'project-name-input', desc: 'Project name in the course URL' }"
+          v-radar="{ name: 'project-name-input', desc: 'Project name in the lesson URL' }"
         />
       </UIFormItem>
       <UIFormItem class="mt-0" path="title" :label="$t({ en: 'Title', zh: '标题' })">
         <UITextInput
           v-model:value="form.value.title"
-          v-radar="{ name: 'title-input', desc: 'Input for the course title' }"
+          v-radar="{ name: 'title-input', desc: 'Input for the lesson title' }"
           :placeholder="$t({ en: 'Enter the lesson title', zh: '请输入这节课的标题' })"
         />
       </UIFormItem>
@@ -153,7 +153,7 @@ function submitIfIdle() {
           {{ $t({ en: 'Cancel', zh: '取消' }) }}
         </UIButton>
         <UIButton
-          v-radar="{ name: 'submit-button', desc: 'Click to save the course' }"
+          v-radar="{ name: 'submit-button', desc: 'Click to save the lesson' }"
           type="primary"
           :loading="handleSubmit.isLoading.value"
           html-type="submit"

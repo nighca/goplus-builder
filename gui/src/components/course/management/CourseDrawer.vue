@@ -1,21 +1,16 @@
 <script lang="ts" setup>
 /**
- * Create a course, or edit its title, thumbnail and description. A new series starts empty: lessons are created
- * in it from its page. Its order is decided by where it is dragged among the series.
+ * Create a course, or edit its title, thumbnail and description. A new course starts empty: lessons are created
+ * in it from its page. Its order is decided by where it is dragged among the course.
  */
 import { computed } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
-import type { CourseKind } from '@/apis/tutorial-course'
-import {
-  addTutorialCourse,
-  courseDescriptionMaxLength,
-  courseTitleMaxLength,
-  type TutorialCourse
-} from '@/apis/tutorial-course'
+import type { CourseKind } from '@/apis/course'
+import { addCourse, courseDescriptionMaxLength, courseTitleMaxLength, type Course } from '@/apis/course'
 import { createFileWithUniversalUrl, saveFile } from '@/models/common/cloud'
 import type { File } from '@/models/common/file'
-import { useUpdateCourse } from '@/stores/tutorial-course'
+import { useUpdateCourse } from '@/stores/course'
 import {
   UIButton,
   UIDrawer,
@@ -32,32 +27,32 @@ import { courseKindNames } from './kind'
 
 const props = defineProps<{
   visible: boolean
-  /** The series to edit, or null to create one. */
-  courseSeries: TutorialCourse | null
-  /** The kind first chosen for a new series. */
+  /** The course to edit, or null to create one. */
+  course: Course | null
+  /** The kind first chosen for a new course. */
   kind: CourseKind
-  /** The `order` for a new series. */
+  /** The `order` for a new course. */
   order: number
 }>()
 
 const emit = defineEmits<{
   cancelled: []
-  resolved: [courseSeries: TutorialCourse]
+  resolved: [course: Course]
 }>()
 
 const i18n = useI18n()
 const m = useMessage()
-const updateTutorialCourse = useUpdateCourse()
+const updateCourse = useUpdateCourse()
 
-const isEditMode = computed(() => props.courseSeries != null)
+const isEditMode = computed(() => props.course != null)
 
-const thumbnailUrl = props.courseSeries?.thumbnail ?? ''
+const thumbnailUrl = props.course?.thumbnail ?? ''
 const initialThumbnail = thumbnailUrl === '' ? null : createFileWithUniversalUrl(thumbnailUrl)
 
 const form = useForm({
-  kind: [props.courseSeries?.kind ?? props.kind],
+  kind: [props.course?.kind ?? props.kind],
   title: [
-    props.courseSeries?.title ?? '',
+    props.course?.title ?? '',
     (v: string) => {
       if (v === '') return i18n.t({ en: 'Please enter a course title', zh: '请输入课程标题' })
       if (v.length > courseTitleMaxLength)
@@ -76,7 +71,7 @@ const form = useForm({
     }
   ],
   description: [
-    props.courseSeries?.description ?? '',
+    props.course?.description ?? '',
     (v: string) => {
       if (v.length > courseDescriptionMaxLength)
         return i18n.t({
@@ -99,9 +94,9 @@ const handleSubmit = useMessageHandle(
     const { kind, title, thumbnail: file, description } = form.value
     if (file == null) return
     const thumbnail = await saveFile(file)
-    if (props.courseSeries != null) {
+    if (props.course != null) {
       const updated = await m.withLoading(
-        updateTutorialCourse(props.courseSeries.id, { title, thumbnail, description }),
+        updateCourse(props.course.id, { title, thumbnail, description }),
         i18n.t({ en: 'Updating course', zh: '更新课程中' })
       )
       m.success(i18n.t({ en: 'Course updated', zh: '课程已更新' }))
@@ -109,7 +104,7 @@ const handleSubmit = useMessageHandle(
       return
     }
     const created = await m.withLoading(
-      addTutorialCourse({ kind, title, thumbnail, description, order: props.order, lessons: [] }),
+      addCourse({ kind, title, thumbnail, description, order: props.order, lessons: [] }),
       i18n.t({ en: 'Creating course', zh: '创建课程中' })
     )
     m.success(i18n.t({ en: 'Course created', zh: '课程已创建' }))
@@ -134,7 +129,7 @@ async function submit() {
 
 <template>
   <UIDrawer
-    :radar="{ name: 'course-series-drawer', desc: 'Drawer for creating or editing a course' }"
+    :radar="{ name: 'course-drawer', desc: 'Drawer for creating or editing a course' }"
     :visible="visible"
     :title="isEditMode ? $t({ en: 'Edit course', zh: '编辑课程' }) : $t({ en: 'Create course', zh: '新建课程' })"
     @update:visible="handleClose"
@@ -144,12 +139,12 @@ async function submit() {
         <UIRadioGroup
           v-if="!isEditMode"
           v-model:value="form.value.kind"
-          v-radar="{ name: 'kind-radio-group', desc: 'Choose the kind of lessons the series holds' }"
+          v-radar="{ name: 'kind-radio-group', desc: 'Choose the kind of lessons the course holds' }"
         >
           <UIRadio value="guided">{{ $t(courseKindNames.guided) }}</UIRadio>
           <UIRadio value="playground">{{ $t(courseKindNames.playground) }}</UIRadio>
         </UIRadioGroup>
-        <!-- A series holds lessons of one kind, which it keeps. -->
+        <!-- A course holds lessons of one kind, which it keeps. -->
         <span v-else class="text-grey-800">{{ $t(courseKindNames[form.value.kind]) }}</span>
       </UIFormItem>
 

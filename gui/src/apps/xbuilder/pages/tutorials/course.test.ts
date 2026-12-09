@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupPageTests, mountPages, makeProject } from '@/apps/xbuilder/pages/test'
 import { ProjectType } from '@/apis/project'
-import * as courseSeriesApis from '@/apis/tutorial-course'
+import * as courseApis from '@/apis/course'
 
 const responsive = vi.hoisted(() => ({ large: null as ReturnType<typeof ref<boolean>> | null }))
 vi.mock('@/components/ui', async (importOriginal) => ({
@@ -17,19 +17,19 @@ function makeCourse(id: string, displayName: string) {
   return { ...makeProject('project-' + id), id, displayName, type: ProjectType.GuidedCourse }
 }
 
-function mockSeriesProjects(lessons: ReturnType<typeof makeCourse>[]) {
-  vi.mocked(courseSeriesApis.listAllTutorialCourseLessons).mockResolvedValue(lessons)
+function mockLessonProjects(lessons: ReturnType<typeof makeCourse>[]) {
+  vi.mocked(courseApis.listAllCourseLessons).mockResolvedValue(lessons)
   return lessons.map(({ owner, name }) => owner + '/' + name)
 }
 
 describe('course', () => {
   setupPageTests()
 
-  it('lists a series divided into units by unit, from the whole list of its lessons', async () => {
-    const series = await courseSeriesApis.getTutorialCourse('space')
-    vi.mocked(courseSeriesApis.getTutorialCourse).mockResolvedValue({
-      ...series,
-      lessons: mockSeriesProjects([makeCourse('first-flight', 'First flight'), makeCourse('landing', 'Landing')]),
+  it('lists a course divided into units by unit, from the whole list of its lessons', async () => {
+    const course = await courseApis.getCourse('space')
+    vi.mocked(courseApis.getCourse).mockResolvedValue({
+      ...course,
+      lessons: mockLessonProjects([makeCourse('first-flight', 'First flight'), makeCourse('landing', 'Landing')]),
       units: [
         { id: 'basics', title: 'Basics', lessons: ['alice/project-first-flight'] },
         { id: 'arrival', title: 'Arrival', lessons: ['alice/project-landing'] }
@@ -41,18 +41,18 @@ describe('course', () => {
     expect(wrapper.get('a[href="/project/alice/project-landing/start?course=space"]').text()).toContain('Landing')
     expect(wrapper.find('a[href="/project/alice/project-first-flight/start?course=space"]').exists()).toBe(false)
     expect(router.currentRoute.value.fullPath).toBe('/tutorials/courses/space?unit=2')
-    expect(courseSeriesApis.getTutorialCourse).toHaveBeenCalledWith('space', expect.any(AbortSignal))
+    expect(courseApis.getCourse).toHaveBeenCalledWith('space', expect.any(AbortSignal))
   })
 
-  it('locates a course after series data loads, then lets the learner change units', async () => {
-    const original = await courseSeriesApis.getTutorialCourse('space')
-    let finish!: (series: typeof original) => void
-    vi.mocked(courseSeriesApis.getTutorialCourse).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+  it('locates a course after course data loads, then lets the learner change units', async () => {
+    const original = await courseApis.getCourse('space')
+    let finish!: (course: typeof original) => void
+    vi.mocked(courseApis.getCourse).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
     const { wrapper, router } = await mountPages('/tutorials/courses/space#lesson-alice/project-landing')
     expect(router.currentRoute.value.hash).toBe('#lesson-alice/project-landing')
     finish({
       ...original,
-      lessons: mockSeriesProjects([makeCourse('first-flight', 'First flight'), makeCourse('landing', 'Landing')]),
+      lessons: mockLessonProjects([makeCourse('first-flight', 'First flight'), makeCourse('landing', 'Landing')]),
       units: [
         { id: 'basics', title: 'Basics', lessons: ['alice/project-first-flight'] },
         { id: 'arrival', title: 'Arrival', lessons: ['alice/project-landing'] }
@@ -67,10 +67,10 @@ describe('course', () => {
 
   it('locates an ungrouped course on its page and consumes the hash', async () => {
     const lessons = Array.from({ length: 21 }, (_, i) => makeCourse(String(i), 'Lesson ' + i))
-    const series = await courseSeriesApis.getTutorialCourse('space')
-    vi.mocked(courseSeriesApis.getTutorialCourse).mockResolvedValue({
-      ...series,
-      lessons: mockSeriesProjects(lessons),
+    const course = await courseApis.getCourse('space')
+    vi.mocked(courseApis.getCourse).mockResolvedValue({
+      ...course,
+      lessons: mockLessonProjects(lessons),
       units: []
     })
     const { wrapper, router } = await mountPages('/tutorials/courses/space#lesson-alice/project-20')
@@ -81,26 +81,26 @@ describe('course', () => {
     expect(router.currentRoute.value.query.p).toBe('1')
   })
 
-  it('shows the default list when the linked course is no longer in the series', async () => {
+  it('shows the default list when the linked course is no longer in the course', async () => {
     const { wrapper, router } = await mountPages('/tutorials/courses/space#lesson-alice/project-deleted')
     await vi.waitFor(() => expect(router.currentRoute.value.hash).toBe(''))
     await vi.waitFor(() => expect(wrapper.text()).toContain('First flight'))
     expect(router.currentRoute.value.fullPath).toBe('/tutorials/courses/space')
   })
 
-  it('clears the previous series title and links while a reused page loads a different series', async () => {
-    const original = await courseSeriesApis.getTutorialCourse('space')
-    vi.mocked(courseSeriesApis.getTutorialCourse).mockResolvedValue({
+  it('clears the previous course title and links while a reused page loads a different course', async () => {
+    const original = await courseApis.getCourse('space')
+    vi.mocked(courseApis.getCourse).mockResolvedValue({
       ...original,
-      title: 'Series A',
-      lessons: mockSeriesProjects([makeCourse('a', 'Lesson A')])
+      title: 'Course A',
+      lessons: mockLessonProjects([makeCourse('a', 'Lesson A')])
     })
     const { wrapper, router } = await mountPages('/tutorials/courses/space')
     await vi.waitFor(() =>
       expect(wrapper.find('a[href="/project/alice/project-a/start?course=space"]').exists()).toBe(true)
     )
     let fail!: (error: Error) => void
-    vi.mocked(courseSeriesApis.getTutorialCourse).mockImplementationOnce(
+    vi.mocked(courseApis.getCourse).mockImplementationOnce(
       () =>
         new Promise((_resolve, reject) => {
           fail = reject
@@ -109,17 +109,17 @@ describe('course', () => {
     await router.push('/tutorials/courses/B')
     await vi.waitFor(() => expect(fail).toBeTypeOf('function'))
     expect(document.title).toBe('Tutorial Course - XBuilder')
-    expect(wrapper.text()).not.toContain('Series A')
+    expect(wrapper.text()).not.toContain('Course A')
     expect(wrapper.find('a[href="/project/alice/project-a/start?course=space"]').exists()).toBe(false)
     fail(new Error('B unavailable'))
     await vi.waitFor(() => expect(wrapper.text()).toContain('Failed to load course'))
-    expect(wrapper.text()).not.toContain('Series A')
+    expect(wrapper.text()).not.toContain('Course A')
     expect(wrapper.find('a[href="/project/alice/project-a/start?course=space"]').exists()).toBe(false)
-    vi.mocked(courseSeriesApis.getTutorialCourse).mockResolvedValue({
+    vi.mocked(courseApis.getCourse).mockResolvedValue({
       ...original,
       id: 'B',
-      title: 'Series B',
-      lessons: mockSeriesProjects([makeCourse('b', 'Lesson B')])
+      title: 'Course B',
+      lessons: mockLessonProjects([makeCourse('b', 'Lesson B')])
     })
     await wrapper
       .findAll('button')
@@ -128,21 +128,21 @@ describe('course', () => {
     await vi.waitFor(() =>
       expect(wrapper.find('a[href="/project/alice/project-b/start?course=B"]').exists()).toBe(true)
     )
-    expect(document.title).toBe('Series B - Tutorial Course - XBuilder')
+    expect(document.title).toBe('Course B - Tutorial Course - XBuilder')
   })
 
-  it('lists a series not divided a page at a time', async () => {
+  it('lists a course not divided a page at a time', async () => {
     const { wrapper } = await mountPages('/tutorials/courses/space')
 
     await vi.waitFor(() => expect(wrapper.text()).toContain('First flight'))
-    expect(courseSeriesApis.getTutorialCourse).toHaveBeenCalledWith('space', expect.any(AbortSignal))
+    expect(courseApis.getCourse).toHaveBeenCalledWith('space', expect.any(AbortSignal))
   })
 
   it('keeps lessons visible when a wider layout makes the requested page out of range', async () => {
     const lessons = Array.from({ length: 9 }, (_, i) => makeCourse(String(i), 'Lesson ' + i))
-    const series = await courseSeriesApis.getTutorialCourse('space')
-    vi.mocked(courseSeriesApis.getTutorialCourse)
-      .mockResolvedValue({ ...series, lessons: mockSeriesProjects(lessons) })
+    const course = await courseApis.getCourse('space')
+    vi.mocked(courseApis.getCourse)
+      .mockResolvedValue({ ...course, lessons: mockLessonProjects(lessons) })
       .mockClear()
     const { wrapper } = await mountPages('/tutorials/courses/space?p=2')
     await vi.waitFor(() =>
@@ -154,14 +154,14 @@ describe('course', () => {
       expect(wrapper.find('a[href="/project/alice/project-0/start?course=space"]').exists()).toBe(true)
     )
     expect(wrapper.find('a[href="/project/alice/project-8/start?course=space"]').exists()).toBe(true)
-    expect(courseSeriesApis.getTutorialCourse).toHaveBeenCalledOnce()
+    expect(courseApis.getCourse).toHaveBeenCalledOnce()
   })
 
   it('paginates the complete list locally and reuses it when switching pages', async () => {
     const lessons = Array.from({ length: 21 }, (_, i) => makeCourse(String(i), 'Lesson ' + i))
-    const series = await courseSeriesApis.getTutorialCourse('space')
-    vi.mocked(courseSeriesApis.getTutorialCourse)
-      .mockResolvedValue({ ...series, lessons: mockSeriesProjects(lessons) })
+    const course = await courseApis.getCourse('space')
+    vi.mocked(courseApis.getCourse)
+      .mockResolvedValue({ ...course, lessons: mockLessonProjects(lessons) })
       .mockClear()
     const { wrapper, router } = await mountPages('/tutorials/courses/space')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Lesson 0'))
@@ -170,9 +170,9 @@ describe('course', () => {
     await vi.waitFor(() =>
       expect(wrapper.find('a[href="/project/alice/project-0/start?course=space"]').exists()).toBe(false)
     )
-    expect(courseSeriesApis.getTutorialCourse).toHaveBeenCalledOnce()
+    expect(courseApis.getCourse).toHaveBeenCalledOnce()
     await router.push('/tutorials/courses/space?p=3')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Lesson 20'))
-    expect(courseSeriesApis.getTutorialCourse).toHaveBeenCalledOnce()
+    expect(courseApis.getCourse).toHaveBeenCalledOnce()
   })
 })

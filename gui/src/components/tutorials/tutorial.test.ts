@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { Cancelled } from '@/utils/exception'
 
-import { CourseState, Tutorial, type LessonIdentifier } from './tutorial'
+import { LessonState, Tutorial, type LessonIdentifier } from './tutorial'
 
-const course = { owner: 'owner', name: 'lesson', courseID: 'series-1' }
+const course = { owner: 'owner', name: 'lesson', courseID: 'course-1' }
 
 function makeControllers() {
   return {
@@ -26,18 +26,18 @@ describe('Tutorial', () => {
 
     await tutorial.startLesson(course)
 
-    expect(router.push).toHaveBeenCalledWith('/project/owner/lesson/start?course=series-1')
+    expect(router.push).toHaveBeenCalledWith('/project/owner/lesson/start?course=course-1')
     expect(guided.endCurrentLesson).not.toHaveBeenCalled()
   })
 
   it('replaces the Start route when restarting the current course', async () => {
     const { guided, router } = makeControllers()
     const tutorial = new Tutorial(guided, router)
-    tutorial.notifyPlaygroundCourseStarted(course)
+    tutorial.notifyPlaygroundLessonStarted(course)
 
     await tutorial.startLesson(course)
 
-    expect(router.replace).toHaveBeenCalledWith('/project/owner/lesson/start?course=series-1')
+    expect(router.replace).toHaveBeenCalledWith('/project/owner/lesson/start?course=course-1')
     expect(router.push).not.toHaveBeenCalled()
     expect(tutorial.currentLesson).toEqual({ ...course, kind: 'playground', state: 'in-progress' })
   })
@@ -49,7 +49,7 @@ describe('Tutorial', () => {
 
     await tutorial.startLesson(course)
 
-    expect(router.replace).toHaveBeenCalledWith('/project/owner/lesson/start?course=series-1')
+    expect(router.replace).toHaveBeenCalledWith('/project/owner/lesson/start?course=course-1')
     expect(guided.endCurrentLesson).not.toHaveBeenCalled()
   })
 
@@ -70,29 +70,29 @@ describe('Tutorial', () => {
     expect(guided.endCurrentLesson).not.toHaveBeenCalled()
   })
 
-  it('exits an active Playground Course to its Course Series', async () => {
+  it('exits an active Playground Course to its Course Course', async () => {
     const { guided, router } = makeControllers()
     const tutorial = new Tutorial(guided, router)
-    tutorial.notifyPlaygroundCourseStarted(course)
+    tutorial.notifyPlaygroundLessonStarted(course)
 
     await tutorial.endCurrentLesson()
 
     expect(guided.endCurrentLesson).not.toHaveBeenCalled()
-    expect(router.push).toHaveBeenCalledWith('/tutorials/courses/series-1#lesson-owner/lesson')
+    expect(router.push).toHaveBeenCalledWith('/tutorials/courses/course-1#lesson-owner/lesson')
   })
 
-  it('replaces Guided learning with a Playground and preserves its series routes', async () => {
+  it('replaces Guided learning with a Playground and preserves its course routes', async () => {
     const { guided, router } = makeControllers()
     guided.currentLesson = course
     const tutorial = new Tutorial(guided, router)
-    const project = { owner: 'alice', name: 'lesson', courseID: 'series-2' }
-    tutorial.notifyPlaygroundCourseStarted(project)
+    const project = { owner: 'alice', name: 'lesson', courseID: 'course-2' }
+    tutorial.notifyPlaygroundLessonStarted(project)
     expect(guided.endCurrentLesson).toHaveBeenCalledOnce()
     expect(tutorial.currentLesson).toMatchObject({ ...project, kind: 'playground' })
     await tutorial.startLesson(project)
-    expect(router.replace).toHaveBeenCalledWith('/project/alice/lesson/start?course=series-2')
+    expect(router.replace).toHaveBeenCalledWith('/project/alice/lesson/start?course=course-2')
     await tutorial.endCurrentLesson()
-    expect(router.push).toHaveBeenCalledWith('/tutorials/courses/series-2#lesson-alice/lesson')
+    expect(router.push).toHaveBeenCalledWith('/tutorials/courses/course-2#lesson-alice/lesson')
   })
 })
 
@@ -112,26 +112,26 @@ describe('Tutorial initial state', () => {
   it('has progress once the current Playground Course reports it, until the course starts again', () => {
     const { guided, router } = makeControllers()
     const tutorial = new Tutorial(guided, router)
-    tutorial.notifyPlaygroundCourseStarted(course)
+    tutorial.notifyPlaygroundLessonStarted(course)
     expect(tutorial.isCurrentLessonInInitialState()).toBe(true)
 
-    tutorial.notifyPlaygroundCourseProgressed({ ...course, owner: 'other-owner' })
-    tutorial.notifyPlaygroundCourseCompleted({ ...course, name: 'other-lesson' })
-    tutorial.notifyPlaygroundCourseEnded({ ...course, name: 'other-lesson' })
-    expect(tutorial.currentLesson).toMatchObject({ ...course, state: CourseState.InProgress })
+    tutorial.notifyPlaygroundLessonProgressed({ ...course, owner: 'other-owner' })
+    tutorial.notifyPlaygroundLessonCompleted({ ...course, name: 'other-lesson' })
+    tutorial.notifyPlaygroundLessonEnded({ ...course, name: 'other-lesson' })
+    expect(tutorial.currentLesson).toMatchObject({ ...course, state: LessonState.InProgress })
     expect(tutorial.isCurrentLessonInInitialState()).toBe(true)
 
-    const sameProject = { ...course, courseID: 'other-series' }
-    tutorial.notifyPlaygroundCourseProgressed(sameProject)
+    const sameProject = { ...course, courseID: 'other-course' }
+    tutorial.notifyPlaygroundLessonProgressed(sameProject)
     expect(tutorial.isCurrentLessonInInitialState()).toBe(false)
-    tutorial.notifyPlaygroundCourseCompleted(sameProject)
-    expect(tutorial.currentLesson).toMatchObject({ ...course, state: CourseState.Completed })
+    tutorial.notifyPlaygroundLessonCompleted(sameProject)
+    expect(tutorial.currentLesson).toMatchObject({ ...course, state: LessonState.Completed })
     expect(tutorial.isCurrentLessonInInitialState()).toBe(false)
     expect(guided.isCurrentLessonInInitialState).not.toHaveBeenCalled()
 
-    tutorial.notifyPlaygroundCourseEnded(sameProject)
+    tutorial.notifyPlaygroundLessonEnded(sameProject)
     expect(tutorial.currentLesson).toBeNull()
-    tutorial.notifyPlaygroundCourseStarted(course)
+    tutorial.notifyPlaygroundLessonStarted(course)
     expect(tutorial.isCurrentLessonInInitialState()).toBe(true)
   })
 })
