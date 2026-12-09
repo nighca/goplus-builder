@@ -6,17 +6,17 @@ import { useQuery } from '@/utils/query'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { getProject } from '@/apis/project'
-import { useSeries } from '@/stores/course-series'
+import { useCourse } from '@/stores/tutorial-course'
 
 import { UIButton, UIError, UIImg, UILoading, UIModal, UIModalClose } from '@/components/ui'
-import { getNextSeriesCourse } from '../series-navigation'
+import { getNextLesson } from '../lesson-navigation'
 
-import { useTutorial, type CourseIdentifier } from '../tutorial'
+import { useTutorial, type LessonIdentifier } from '../tutorial'
 import successImg from '../success.png'
 
 const props = defineProps<{
   visible: boolean
-  course: CourseIdentifier
+  course: LessonIdentifier
 }>()
 
 const emit = defineEmits<{
@@ -27,20 +27,20 @@ const emit = defineEmits<{
 const i18n = useI18n()
 const router = useRouter()
 const tutorial = useTutorial()
-const seriesQueryRet = useSeries(() => props.course.seriesID)
+const seriesQueryRet = useCourse(() => props.course.courseID)
 
 const courseQuery = useQuery({
   queryFn: async ({ signal }) => {
     const course = props.course
     return (await getProject(course.owner, course.name, signal)).displayName
   },
-  failureSummaryMessage: { en: 'Failed to load course', zh: '加载课程失败' }
+  failureSummaryMessage: { en: 'Failed to load lesson', zh: '加载这节课失败' }
 })
 const courseCompleteMessage = computed(() => {
   const title = courseQuery.data.value
   return i18n.t({
-    en: `${title} course completed`,
-    zh: `${title}课程已完成`
+    en: `${title} lesson completed`,
+    zh: `${title}已完成`
   })
 })
 
@@ -53,17 +53,17 @@ function handleBrowseTutorials() {
   router.push('/tutorials')
 }
 
-const nextCourse = computed(() => getNextSeriesCourse(seriesQueryRet.data.value, props.course))
+const nextCourse = computed(() => getNextLesson(seriesQueryRet.data.value, props.course))
 const { fn: handleStartNextCourse } = useMessageHandle(
   async () => {
     const next = nextCourse.value
     if (next == null) return
     emit('cancelled')
-    await tutorial.startCourse(next)
+    await tutorial.startLesson(next)
   },
   {
-    en: 'Failed to learn next course',
-    zh: '学习下一个课程失败'
+    en: 'Failed to learn next lesson',
+    zh: '开始下一课失败'
   }
 )
 </script>
@@ -72,7 +72,7 @@ const { fn: handleStartNextCourse } = useMessageHandle(
   <UIModal
     v-radar="{
       name: 'tutorial-course-success-modal',
-      desc: 'Modal shown when a tutorial course is successfully completed'
+      desc: 'Modal shown when a lesson is completed'
     }"
     :visible="visible"
     size="small"
@@ -100,19 +100,19 @@ const { fn: handleStartNextCourse } = useMessageHandle(
         <div class="mt-10 w-full flex flex-col gap-5">
           <UIButton
             v-if="nextCourse != null"
-            v-radar="{ name: 'course-next', desc: 'Start the next Course' }"
+            v-radar="{ name: 'course-next', desc: 'Start the next lesson' }"
             size="large"
             @click="handleStartNextCourse"
           >
-            {{ $t({ en: 'Learn next course', zh: '学习下一个课程' }) }}
+            {{ $t({ en: 'Start next lesson', zh: '开始下一课' }) }}
           </UIButton>
           <UIButton
-            v-radar="{ name: 'browse-courses', desc: 'Browse all courses' }"
+            v-radar="{ name: 'browse-lessons', desc: 'Browse all lessons' }"
             type="white"
             size="large"
             @click="handleBrowseTutorials"
           >
-            {{ $t({ en: 'Browse all courses', zh: '浏览所有课程' }) }}
+            {{ $t({ en: 'Browse all lessons', zh: '浏览课程' }) }}
           </UIButton>
         </div>
       </div>

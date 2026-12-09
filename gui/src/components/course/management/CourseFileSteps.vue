@@ -4,17 +4,17 @@ export type StepStatus = 'pending' | 'running' | 'done' | 'failed' | 'stopped'
 </script>
 
 <script lang="ts" setup>
-/** The steps of an import or export of a course series file, with the progress of the one under way. */
+/** The steps of an import or export of a course file, with the progress of the one under way. */
 import { computed } from 'vue'
 import type { LocaleMessage } from '@/utils/i18n'
 import { UIIcon } from '@/components/ui'
-import type { CourseSeriesFileProgress, CourseSeriesFileStep } from './course-series-file'
+import type { CourseFileProgress, CourseFileStep } from './course-series-file'
 
 const props = defineProps<{
   /** The steps, in order. */
-  steps: Array<{ step: CourseSeriesFileStep; label: LocaleMessage; status: StepStatus }>
+  steps: Array<{ step: CourseFileStep; label: LocaleMessage; status: StepStatus }>
   /** The latest progress, shown under the step it is of while that step is under way. */
-  progress: CourseSeriesFileProgress | null
+  progress: CourseFileProgress | null
 }>()
 
 /** The part of the step under way that is done, from 0 to 1, or null if it cannot be told. */

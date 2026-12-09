@@ -20,7 +20,7 @@ const submit = useMessageHandle(
     await props.publish(form.value.releaseDescription)
     emit('resolved')
   },
-  { en: 'Failed to publish course', zh: '发布课程失败' }
+  { en: 'Failed to publish lesson', zh: '发布这节课失败' }
 )
 
 function cancel() {
@@ -31,7 +31,7 @@ function cancel() {
 <template>
   <UIFormModal
     :radar="{ name: 'course-publish-modal', desc: 'Publish a course release' }"
-    :title="$t({ en: 'Publish course', zh: '发布课程' })"
+    :title="$t({ en: 'Publish lesson', zh: '发布这节课' })"
     :visible="visible"
     class="w-120"
     @update:visible="cancel"
@@ -41,11 +41,11 @@ function cancel() {
         {{
           project.metadata.visibility === Visibility.Private
             ? $t({
-                en: 'Publishing will make this private course public. Learners will see the version you publish.',
-                zh: '发布后，此私有课程将公开。学习者将看到本次发布的版本。'
+                en: 'Publishing will make this private lesson public. Learners will see the version you publish.',
+                zh: '发布后，这节私有课将公开。学习者将看到本次发布的版本。'
               })
             : $t({
-                en: 'Learners will see this version of the course. Later edits will stay in your draft until you publish again.',
+                en: 'Learners will see this version of the lesson. Later edits will stay in your draft until you publish again.',
                 zh: '学习者将看到本次发布的版本。后续修改将保存到草稿，直到你再次发布。'
               })
         }}

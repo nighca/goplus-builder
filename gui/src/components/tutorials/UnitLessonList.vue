@@ -1,24 +1,24 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { CourseSeries } from '@/apis/course-series'
+import type { TutorialCourse } from '@/apis/tutorial-course'
 import type { ProjectData } from '@/apis/project'
 import { UIEmpty, UITab, UITabs } from '@/components/ui'
 import { useRouteQueryParamInt } from '@/utils/route'
 import { getUnitLabel, resolveSeriesUnits } from './units'
 
 const props = defineProps<{
-  /** A series divided into units, which is shown one unit at a time, all its courses at once. */
-  courseSeries: CourseSeries
+  /** A series divided into units, which is shown one unit at a time, all its lessons at once. */
+  courseSeries: TutorialCourse
   numInRow: number
-  courses: ProjectData[]
+  lessons: ProjectData[]
 }>()
 
 defineSlots<{
   course(props: { course: ProjectData }): unknown
 }>()
 
-const units = computed(() => resolveSeriesUnits(props.courseSeries, props.courses))
+const units = computed(() => resolveSeriesUnits(props.courseSeries, props.lessons))
 const unitParam = useRouteQueryParamInt('unit', 1)
 const unitIndex = computed(() => Math.min(Math.max(unitParam.value - 1, 0), units.value.length - 1))
 const unit = computed(() => units.value[unitIndex.value] ?? null)
@@ -29,14 +29,14 @@ const unit = computed(() => units.value[unitIndex.value] ?? null)
     <UIEmpty v-if="unit == null" size="large" img="box">
       {{
         $t({
-          zh: `${courseSeries.title}没有可用的课程`,
-          en: `${courseSeries.title} has no available courses`
+          zh: `${courseSeries.title}暂无可学习的课`,
+          en: `${courseSeries.title} has no available lessons`
         })
       }}
     </UIEmpty>
     <template v-else>
       <UITabs
-        v-radar="{ name: 'unit-tabs', desc: 'Tabs to switch between the units of the course series' }"
+        v-radar="{ name: 'unit-tabs', desc: 'Tabs to switch between the units of the course' }"
         class="flex-wrap gap-x-6 gap-y-0 px-0"
         :value="String(unitIndex)"
         @update:value="(value) => (unitParam = Number(value) + 1)"
@@ -47,7 +47,7 @@ const unit = computed(() => units.value[unitIndex.value] ?? null)
           v-radar="{
             name: 'unit-tab',
             label: `Unit tab &quot;${$t(getUnitLabel(index))}&quot;`,
-            desc: 'Click to show the courses of this unit',
+            desc: 'Click to show the lessons of this unit',
             attrs: { id: tabUnit.id }
           }"
           :value="String(index)"
@@ -57,7 +57,7 @@ const unit = computed(() => units.value[unitIndex.value] ?? null)
       </UITabs>
       <h3 class="mt-6 mb-4 text-lg font-semibold text-title">{{ unit.title }}</h3>
       <ul class="grid grid-cols-[repeat(var(--num-in-row),minmax(0,1fr))] gap-5" :style="{ '--num-in-row': numInRow }">
-        <template v-for="{ course } in unit.courses" :key="course.id">
+        <template v-for="{ course } in unit.lessons" :key="course.id">
           <slot name="course" :course="course" />
         </template>
       </ul>

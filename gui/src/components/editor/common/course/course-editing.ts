@@ -1,10 +1,10 @@
 import { watch, type WatchSource } from 'vue'
 import type { IProject } from '@/models/project'
-import { useCourseChangesInSeries } from '@/stores/course-series'
+import { useLessonChangesInCourse } from '@/stores/tutorial-course'
 
 /** Refreshes cached series and their course lists when the edited project revision changes. */
-export function useInvalidateSeriesCourses(project: WatchSource<IProject | null>) {
-  const { invalidateCourses } = useCourseChangesInSeries()
+export function useInvalidateCourseLessons(project: WatchSource<IProject | null>) {
+  const { invalidateLessons } = useLessonChangesInCourse()
   watch(
     project,
     (project, _, onCleanup) => {
@@ -12,7 +12,7 @@ export function useInvalidateSeriesCourses(project: WatchSource<IProject | null>
         onCleanup(
           watch(
             () => project.revision,
-            () => invalidateCourses()
+            () => invalidateLessons()
           )
         )
     },

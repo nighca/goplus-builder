@@ -5,7 +5,7 @@ export const courseListRowsPerPage = 2
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { CourseSeries } from '@/apis/course-series'
+import type { TutorialCourse } from '@/apis/tutorial-course'
 import type { ProjectData } from '@/apis/project'
 import { courseItemHeight } from '@/components/course/card-layout'
 import { UIEmpty, UIPagination } from '@/components/ui'
@@ -15,10 +15,10 @@ const coursePadding = 20
 const height = courseListRowsPerPage * (courseItemHeight + coursePadding) - coursePadding
 
 const props = defineProps<{
-  /** A series not divided into units, whose courses are shown a page at a time. */
-  courseSeries: CourseSeries
+  /** A series not divided into units, whose lessons are shown a page at a time. */
+  courseSeries: TutorialCourse
   numInRow: number
-  courses: ProjectData[]
+  lessons: ProjectData[]
 }>()
 
 defineSlots<{
@@ -31,20 +31,20 @@ const page = computed({
   set: (value) => (requestedPage.value = value)
 })
 const pageSize = computed(() => props.numInRow * courseListRowsPerPage)
-const pageTotal = computed(() => Math.ceil(props.courses.length / pageSize.value))
+const pageTotal = computed(() => Math.ceil(props.lessons.length / pageSize.value))
 
-const shownCourses = computed(() => props.courses.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
+const shownCourses = computed(() => props.lessons.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 </script>
 
 <template>
   <div class="flex flex-col">
     <div :style="{ '--num-in-row': numInRow }">
-      <template v-if="courses.length === 0">
+      <template v-if="lessons.length === 0">
         <UIEmpty size="large" img="box" :style="{ height: `${height}px` }">
           {{
             $t({
-              zh: `${courseSeries.title}没有可用的课程`,
-              en: `${courseSeries.title} has no available courses`
+              zh: `${courseSeries.title}暂无可学习的课`,
+              en: `${courseSeries.title} has no available lessons`
             })
           }}
         </UIEmpty>

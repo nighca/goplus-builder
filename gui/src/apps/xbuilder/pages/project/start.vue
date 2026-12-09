@@ -3,19 +3,19 @@ import { Cancelled } from '@/utils/exception'
 import { composeQuery, QueryMode, useQueryV2 } from '@/utils/query'
 import { useRouteQueryParamStr } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
-import { useSeries } from '@/stores/course-series'
+import { useCourse } from '@/stores/tutorial-course'
 import { useSignedIn } from '@/stores/user'
 import EditorPageLayout from '@/components/common/EditorPageLayout.vue'
-import { requireCourseSeries } from '@/components/tutorials/series-navigation'
+import { requireTutorialCourse } from '@/components/tutorials/lesson-navigation'
 import { useTutorial } from '@/components/tutorials/tutorial'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import { UIDetailedLoading, UIError } from '@/components/ui'
 
 const props = defineProps<{ ownerInput: string; nameInput: string }>()
 const tutorial = useTutorial()
-const seriesID = useRouteQueryParamStr('series', '')
+const courseID = useRouteQueryParamStr('course', '')
 const signedIn = useSignedIn()
-const seriesQuery = useSeries(() => seriesID.value || null, { mode: QueryMode.Snapshot })
+const seriesQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
 usePageTitle(() => ({ en: 'Course', zh: '课程' }))
 
 const query = useQueryV2({
@@ -26,11 +26,11 @@ const query = useQueryV2({
       throw new Cancelled('redirected to sign in')
     }
     const course = { owner: props.ownerInput, name: props.nameInput }
-    const series = requireCourseSeries(await composeQuery(ctx, seriesQuery))
+    const series = requireTutorialCourse(await composeQuery(ctx, seriesQuery))
     reporter.startAutoReport(1000, { signal })
-    await tutorial.enterCourse(course, series, signal)
+    await tutorial.enterLesson(course, series, signal)
   },
-  failureSummaryMessage: { en: 'Failed to start course', zh: '启动课程失败' }
+  failureSummaryMessage: { en: 'Failed to start lesson', zh: '无法开始这节课' }
 })
 </script>
 

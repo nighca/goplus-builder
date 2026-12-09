@@ -1,40 +1,69 @@
 <script lang="ts" setup>
-import type { ProjectData } from '@/apis/project'
+import { computed } from 'vue'
+
+import type { TutorialCourse } from '@/apis/tutorial-course'
+import { getTutorialCoursePageRoute } from '@/apps/xbuilder/router'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
-import { useAsyncComputed } from '@/utils/utils'
-import { UIImg } from '@/components/ui'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
-import { courseItemHeight } from '@/components/course/card-layout'
+import { UIImg } from '@/components/ui'
+import { courseSeriesItemHeight } from '@/components/course/card-layout'
+import { humanizeExactTime, humanizeTime, useAsyncComputed } from '@/utils/utils'
 
 const props = defineProps<{
-  course: ProjectData
+  courseSeries: TutorialCourse
 }>()
 
 const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
-  const thumbnailUniversalUrl = props.course.thumbnail
+  const thumbnailUniversalUrl = props.courseSeries.thumbnail
   if (thumbnailUniversalUrl === '') return null
   const thumbnail = createFileWithUniversalUrl(thumbnailUniversalUrl)
   return thumbnail.url(onCleanup)
+})
+
+const updatedAtTitle = computed(() => {
+  const exactTime = humanizeExactTime(props.courseSeries.updatedAt)
+  return {
+    en: `Last updated at ${exactTime.en}`,
+    zh: `最后更新于 ${exactTime.zh}`
+  }
 })
 </script>
 
 <template>
   <li
-    v-radar="{ name: 'course-item', desc: 'Click to start the course', attrs: { name: props.course.displayName } }"
-    class="group w-58 overflow-hidden rounded-md border border-grey-400 transition-all duration-200 hover:cursor-pointer hover:shadow-sm flex flex-col"
-    :style="{ height: `${courseItemHeight}px`, backgroundImage: `url(${stageBgUrl})` }"
+    v-radar="{
+      name: 'course-series-item',
+      desc: 'Click to view the course',
+      attrs: { name: props.courseSeries.title }
+    }"
+    class="w-58 overflow-hidden rounded-md border border-grey-400 transition-all duration-200 hover:cursor-pointer hover:shadow-sm"
+    :style="{ height: `${courseSeriesItemHeight}px`, backgroundImage: `url(${stageBgUrl})` }"
   >
-    <UIImg class="flex-auto w-full" :src="thumbnailUrl" size="cover" />
-
-    <div class="relative h-14 w-full flex-none">
-      <div class="absolute bottom-0 w-full bg-grey-100 p-4 text-lg text-title">
-        <div
-          class="overflow-hidden whitespace-nowrap text-ellipsis group-hover:whitespace-normal group-hover:line-clamp-2"
-          :title="course.displayName"
-        >
-          {{ course.displayName }}
+    <RouterLink :to="getTutorialCoursePageRoute(props.courseSeries.id)" class="no-underline">
+      <div class="h-full w-full flex flex-col">
+        <UIImg class="flex-auto" :src="thumbnailUrl" size="cover" />
+        <div class="flex-none h-20 w-full overflow-hidden p-4 bg-grey-100">
+          <div
+            class="w-full overflow-hidden whitespace-nowrap text-lg text-title text-ellipsis"
+            :title="courseSeries.title"
+          >
+            {{ courseSeries.title }}
+          </div>
+          <div class="mt-1 inline-flex items-center gap-3 text-sm text-hint-2">
+            <span>
+              {{
+                $t({
+                  en: `${courseSeries.lessons.length} lesson${courseSeries.lessons.length === 1 ? '' : 's'}`,
+                  zh: `${courseSeries.lessons.length} 节课`
+                })
+              }}
+            </span>
+            <span :title="$t(updatedAtTitle)">
+              {{ $t(humanizeTime(courseSeries.updatedAt)) }}
+            </span>
+          </div>
         </div>
       </div>
-    </div>
+    </RouterLink>
   </li>
 </template>
