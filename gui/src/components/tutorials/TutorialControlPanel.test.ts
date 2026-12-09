@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectIdentifier } from '@/utils/project-route'
 import { ProjectType, type ProjectData } from '@/apis/project'
 import { makeProject } from '@/apis/project-test'
-import type { SeriesWithCourses } from '@/stores/course-series'
+import type { CourseWithLessons } from '@/stores/tutorial-course'
 import { EditingMode } from '@/components/editor/common/editing'
-import { CourseState, type CourseIdentifier } from './tutorial'
+import { CourseState, type LessonIdentifier } from './tutorial'
 import TutorialControlPanel from './TutorialControlPanel.vue'
 import TutorialStatusCourseRow from './TutorialStatusCourseRow.vue'
 
@@ -26,16 +26,16 @@ vi.mock('vue-router', () => ({
   isNavigationFailure: (value: unknown) => value instanceof Error
 }))
 vi.mock('@/apps/xbuilder/router', () => ({
-  getCourseSeriesPageRoute: (id: string, course: ProjectIdentifier | null = null) =>
-    course == null ? `/course-series/${id}` : `/course-series/${id}#course-${course.owner}/${course.name}`,
+  getTutorialCoursePageRoute: (id: string, course: ProjectIdentifier | null = null) =>
+    course == null ? `/tutorials/courses/${id}` : `/tutorials/courses/${id}#lesson-${course.owner}/${course.name}`,
   getCourseManagementRoute: (id: string) => `/course-management/${id}`,
-  getCourseEditorRoute: ({ owner, name, seriesID }: CourseIdentifier) => ({
+  getLessonEditorRoute: ({ owner, name, courseID }: LessonIdentifier) => ({
     path: `/editor/${owner}/${name}`,
-    query: { series: seriesID }
+    query: { course: courseID }
   })
 }))
-vi.mock('@/stores/course-series', () => ({
-  useSeriesWithCourses: (source: () => string | null) => {
+vi.mock('@/stores/tutorial-course', () => ({
+  useCourseWithLessons: (source: () => string | null) => {
     mocks.seriesSource = source
     return mocks.series
   }
@@ -71,7 +71,7 @@ function makeCourse(id: string): ProjectData {
   return { ...makeProject(`project-${id}`), id, displayName: `Course ${id}`, type: ProjectType.GuidedCourse }
 }
 
-function mountPanel(editingCourse: CourseIdentifier | null = null) {
+function mountPanel(editingCourse: LessonIdentifier | null = null) {
   return mount(TutorialControlPanel, {
     props: { editingCourse },
     global: {
@@ -94,31 +94,31 @@ describe('tutorial course dropdown', () => {
           title: 'Learning to code',
           thumbnail: '',
           description: '',
-          courses: ['alice/project-a', 'alice/project-b', 'alice/project-c'],
+          lessons: ['alice/project-a', 'alice/project-b', 'alice/project-c'],
           units: [
-            { id: 'u1', title: 'Basics', courses: ['alice/project-a', 'alice/project-b'] },
-            { id: 'u2', title: 'Advanced', courses: ['alice/project-c'] }
+            { id: 'u1', title: 'Basics', lessons: ['alice/project-a', 'alice/project-b'] },
+            { id: 'u2', title: 'Advanced', lessons: ['alice/project-c'] }
           ],
           order: 0,
           createdAt: '',
           updatedAt: ''
         },
-        courses: ['a', 'b', 'c'].map(makeCourse)
-      } satisfies SeriesWithCourses),
+        lessons: ['a', 'b', 'c'].map(makeCourse)
+      } satisfies CourseWithLessons),
       isLoading: ref(false),
       error: ref(null)
     }
     mocks.tutorial = reactive({
-      currentCourse: {
+      currentLesson: {
         owner: 'alice',
         name: 'project-b',
-        seriesID: 'series',
+        courseID: 'series',
         kind: 'guided',
         state: CourseState.InProgress
       },
-      startCourse: vi.fn(),
-      endCurrentCourse: vi.fn(),
-      isCurrentCourseInInitialState: vi.fn().mockReturnValue(false)
+      startLesson: vi.fn(),
+      endCurrentLesson: vi.fn(),
+      isCurrentLessonInInitialState: vi.fn().mockReturnValue(false)
     })
     mocks.editorCtx = { state: { editing: { mode: EditingMode.EffectFree, resetDirty: vi.fn() } } }
     mocks.confirm.mockResolvedValue(true)
@@ -137,7 +137,7 @@ describe('tutorial course dropdown', () => {
     expect(heading.attributes('title')).toBe('Renamed series')
   })
 
-  it('shows all units and courses in order, retaining active state and restart', async () => {
+  it('shows all units and lessons in order, retaining active state and restart', async () => {
     const wrapper = mountPanel()
     await flushPromises()
     expect(wrapper.findAll('h3').map((heading) => heading.text())).toEqual(['Unit 1: Basics', 'Unit 2: Advanced'])
@@ -154,22 +154,22 @@ describe('tutorial course dropdown', () => {
     expect(mocks.scrollIntoView).toHaveBeenCalled()
     await wrapper.get('[aria-current="step"] button').trigger('click')
     await flushPromises()
-    expect(mocks.tutorial.startCourse).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ owner: 'alice', name: 'project-b', seriesID: 'series' })
+    expect(mocks.tutorial.startLesson).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ owner: 'alice', name: 'project-b', courseID: 'series' })
     )
   })
 
   it('restarts the selected course when the current course changes during confirmation', async () => {
     mocks.confirm.mockImplementationOnce(async () => {
-      mocks.tutorial.currentCourse = { ...mocks.tutorial.currentCourse, name: 'project-c' }
+      mocks.tutorial.currentLesson = { ...mocks.tutorial.currentLesson, name: 'project-c' }
       return true
     })
     const wrapper = mountPanel()
     await flushPromises()
     await wrapper.get('[aria-current="step"] button').trigger('click')
     await flushPromises()
-    expect(mocks.tutorial.startCourse).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ owner: 'alice', name: 'project-b', seriesID: 'series' })
+    expect(mocks.tutorial.startLesson).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ owner: 'alice', name: 'project-b', courseID: 'series' })
     )
   })
 
@@ -178,12 +178,12 @@ describe('tutorial course dropdown', () => {
     await flushPromises()
     const source = mocks.seriesSource!
     expect(source()).toBe('series')
-    mocks.tutorial.currentCourse = {
-      ...mocks.tutorial.currentCourse,
-      seriesID: 'other-series'
+    mocks.tutorial.currentLesson = {
+      ...mocks.tutorial.currentLesson,
+      courseID: 'other-series'
     }
     expect(source()).toBe('other-series')
-    mocks.tutorial.currentCourse = null
+    mocks.tutorial.currentLesson = null
     expect(source()).toBeNull()
     await flushPromises()
   })
@@ -192,9 +192,9 @@ describe('tutorial course dropdown', () => {
     let wrapper = mountPanel()
     await wrapper.findAll('li')[2].trigger('click')
     await flushPromises()
-    expect(mocks.tutorial.startCourse).toHaveBeenCalledWith({ owner: 'alice', name: 'project-c', seriesID: 'series' })
+    expect(mocks.tutorial.startLesson).toHaveBeenCalledWith({ owner: 'alice', name: 'project-c', courseID: 'series' })
     expect(mocks.setVisible).toHaveBeenCalledWith(false)
-    mocks.tutorial.currentCourse = { ...mocks.tutorial.currentCourse, name: 'project-c', state: CourseState.Completed }
+    mocks.tutorial.currentLesson = { ...mocks.tutorial.currentLesson, name: 'project-c', state: CourseState.Completed }
     wrapper.unmount()
     wrapper = mountPanel()
     await flushPromises()
@@ -207,22 +207,22 @@ describe('tutorial course dropdown', () => {
     const wrapper = mountPanel()
     await wrapper.findAll('li')[0].trigger('click')
     await flushPromises()
-    expect(mocks.tutorial.startCourse).toHaveBeenCalledWith({ owner: 'alice', name: 'project-a', seriesID: 'series' })
+    expect(mocks.tutorial.startLesson).toHaveBeenCalledWith({ owner: 'alice', name: 'project-a', courseID: 'series' })
   })
 
   it('follows the latest units and series order without changing the active session', async () => {
     const wrapper = mountPanel()
     await flushPromises()
-    const session = mocks.tutorial.currentCourse
+    const session = mocks.tutorial.currentLesson
     mocks.series.data.value.series = {
       ...mocks.series.data.value.series,
-      courses: ['alice/project-c', 'alice/project-a', 'alice/project-b'],
+      lessons: ['alice/project-c', 'alice/project-a', 'alice/project-b'],
       units: [
-        { id: 'u2', title: 'Advanced revised', courses: ['alice/project-c', 'alice/project-a'] },
-        { id: 'u1', title: 'Basics revised', courses: ['alice/project-b'] }
+        { id: 'u2', title: 'Advanced revised', lessons: ['alice/project-c', 'alice/project-a'] },
+        { id: 'u1', title: 'Basics revised', lessons: ['alice/project-b'] }
       ]
     }
-    mocks.series.data.value.courses = ['c', 'a', 'b'].map(makeCourse)
+    mocks.series.data.value.lessons = ['c', 'a', 'b'].map(makeCourse)
     await flushPromises()
     expect(wrapper.findAll('h3').map((heading) => heading.text())).toEqual([
       'Unit 1: Advanced revised',
@@ -235,26 +235,23 @@ describe('tutorial course dropdown', () => {
       ['a', 2],
       ['b', 3]
     ])
-    expect(mocks.tutorial.currentCourse).toBe(session)
+    expect(mocks.tutorial.currentLesson).toBe(session)
     expect(wrapper.get('[aria-current="step"]').text()).toContain('Course b')
-    expect(mocks.tutorial.startCourse).not.toHaveBeenCalled()
+    expect(mocks.tutorial.startLesson).not.toHaveBeenCalled()
   })
 
-  it.each(['Exit course', 'Back to series courses'])(
-    '%s does not need series metadata to end the course',
-    async (action) => {
-      mocks.series.data.value = null
-      mocks.series.isLoading.value = true
-      const wrapper = mountPanel()
-      const button = wrapper.findAll('button').find((button) => button.text() === action)!
-      await button.trigger('click')
-      await flushPromises()
-      expect(mocks.tutorial.endCurrentCourse).toHaveBeenCalledExactlyOnceWith()
-      if (action === 'Back to series courses') {
-        expect(mocks.push).toHaveBeenCalledWith('/course-series/series#course-alice/project-b')
-      }
+  it.each(['Exit lesson', 'Back to course'])('%s does not need series metadata to end the course', async (action) => {
+    mocks.series.data.value = null
+    mocks.series.isLoading.value = true
+    const wrapper = mountPanel()
+    const button = wrapper.findAll('button').find((button) => button.text() === action)!
+    await button.trigger('click')
+    await flushPromises()
+    expect(mocks.tutorial.endCurrentLesson).toHaveBeenCalledExactlyOnceWith()
+    if (action === 'Back to course') {
+      expect(mocks.push).toHaveBeenCalledWith('/tutorials/courses/series#lesson-alice/project-b')
     }
-  )
+  })
 
   it('keeps a series without units as one course list', () => {
     mocks.series.data.value.series = { ...mocks.series.data.value.series, units: [] }
@@ -268,50 +265,50 @@ describe('tutorial course dropdown', () => {
   })
 
   it('locates the edited course independently of the learner session and omits learning actions', async () => {
-    const wrapper = mountPanel({ owner: 'alice', name: 'project-c', seriesID: 'author-series' })
+    const wrapper = mountPanel({ owner: 'alice', name: 'project-c', courseID: 'author-series' })
     await flushPromises()
     expect(mocks.seriesSource!()).toBe('author-series')
     expect(wrapper.get('[aria-current="page"]').text()).toContain('Course c')
     expect(wrapper.findAll('li')).toHaveLength(3)
     expect(wrapper.findAll('h3').map((heading) => heading.text())).toEqual(['Unit 1: Basics', 'Unit 2: Advanced'])
-    expect(wrapper.text()).not.toContain('Exit course')
-    expect(wrapper.text()).not.toContain('Restart course')
+    expect(wrapper.text()).not.toContain('Exit lesson')
+    expect(wrapper.text()).not.toContain('Restart lesson')
     expect(wrapper.get('[aria-current="page"]').text()).toContain('editing')
     expect(wrapper.findAllComponents(TutorialStatusCourseRow).every((row) => row.props('editing'))).toBe(true)
     expect(wrapper.findAll('li').filter((row) => row.text().includes('editing'))).toHaveLength(1)
     expect(wrapper.find('a').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('in progress')
     expect(mocks.scrollIntoView).toHaveBeenCalled()
-    expect(mocks.tutorial.currentCourse.name).toBe('project-b')
+    expect(mocks.tutorial.currentLesson.name).toBe('project-b')
   })
 
   it('switches between editors through the router and leaves unsaved confirmation to its guard', async () => {
-    const wrapper = mountPanel({ owner: 'alice', name: 'project-a', seriesID: 'series' })
+    const wrapper = mountPanel({ owner: 'alice', name: 'project-a', courseID: 'series' })
     await wrapper.get('[aria-current="page"]').trigger('click')
     expect(mocks.push).not.toHaveBeenCalled()
     await wrapper.findAll('li')[2].trigger('click')
     await flushPromises()
-    expect(mocks.push).toHaveBeenCalledExactlyOnceWith({ path: '/editor/alice/project-c', query: { series: 'series' } })
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith({ path: '/editor/alice/project-c', query: { course: 'series' } })
     expect(mocks.setVisible).toHaveBeenCalledWith(false)
     expect(mocks.confirm).not.toHaveBeenCalled()
-    expect(mocks.tutorial.startCourse).not.toHaveBeenCalled()
-    expect(mocks.tutorial.endCurrentCourse).not.toHaveBeenCalled()
+    expect(mocks.tutorial.startLesson).not.toHaveBeenCalled()
+    expect(mocks.tutorial.endCurrentLesson).not.toHaveBeenCalled()
   })
 
   it('scrolls to the edited lesson at the end of a 72-course series', async () => {
     const courseIDs = Array.from({ length: 72 }, (_, index) => String(index + 1))
     mocks.series.data.value.series = {
       ...mocks.series.data.value.series,
-      courses: courseIDs.map((id) => `alice/project-${id}`),
+      lessons: courseIDs.map((id) => `alice/project-${id}`),
       units: Array.from({ length: 6 }, (_, index) => ({
         id: `unit-${index + 1}`,
         title: `Unit ${index + 1}`,
-        courses: courseIDs.slice(index * 12, (index + 1) * 12).map((id) => `alice/project-${id}`)
+        lessons: courseIDs.slice(index * 12, (index + 1) * 12).map((id) => `alice/project-${id}`)
       }))
     }
-    mocks.series.data.value.courses = courseIDs.map(makeCourse)
-    mocks.tutorial.currentCourse = null
-    const wrapper = mountPanel({ owner: 'alice', name: 'project-72', seriesID: 'series' })
+    mocks.series.data.value.lessons = courseIDs.map(makeCourse)
+    mocks.tutorial.currentLesson = null
+    const wrapper = mountPanel({ owner: 'alice', name: 'project-72', courseID: 'series' })
     await flushPromises()
     expect(wrapper.findAll('li')).toHaveLength(72)
     expect(wrapper.findAll('h3')).toHaveLength(6)
@@ -319,26 +316,26 @@ describe('tutorial course dropdown', () => {
   })
 
   it.each(['Enter', ' '])('selects a course with the %j key through the parent panel', async (key) => {
-    const wrapper = mountPanel({ owner: 'alice', name: 'project-b', seriesID: 'series' })
+    const wrapper = mountPanel({ owner: 'alice', name: 'project-b', courseID: 'series' })
     const row = wrapper.findAll('li')[2]
     expect(row.attributes('role')).toBe('button')
     expect(row.attributes('tabindex')).toBe('0')
     await row.trigger('keydown', { key })
     await flushPromises()
-    expect(mocks.push).toHaveBeenCalledExactlyOnceWith({ path: '/editor/alice/project-c', query: { series: 'series' } })
-    expect(mocks.tutorial.startCourse).not.toHaveBeenCalled()
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith({ path: '/editor/alice/project-c', query: { course: 'series' } })
+    expect(mocks.tutorial.startLesson).not.toHaveBeenCalled()
   })
 
   it('returns authors to series management', async () => {
-    const wrapper = mountPanel({ owner: 'alice', name: 'project-b', seriesID: 'series' })
+    const wrapper = mountPanel({ owner: 'alice', name: 'project-b', courseID: 'series' })
     await wrapper
       .findAll('button')
-      .find((button) => button.text() === 'Back to series courses')!
+      .find((button) => button.text() === 'Back to course')!
       .trigger('click')
     await flushPromises()
     expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/course-management/series')
     expect(mocks.confirm).not.toHaveBeenCalled()
-    expect(mocks.tutorial.endCurrentCourse).not.toHaveBeenCalled()
+    expect(mocks.tutorial.endCurrentLesson).not.toHaveBeenCalled()
   })
 
   const courseActions = [
@@ -348,9 +345,9 @@ describe('tutorial course dropdown', () => {
       trigger: (wrapper: ReturnType<typeof mountPanel>) =>
         wrapper
           .findAll('button')
-          .find((button) => button.text() === 'Exit course')!
+          .find((button) => button.text() === 'Exit lesson')!
           .trigger('click'),
-      done: () => expect(mocks.tutorial.endCurrentCourse).toHaveBeenCalledOnce()
+      done: () => expect(mocks.tutorial.endCurrentLesson).toHaveBeenCalledOnce()
     },
     {
       name: 'return to series',
@@ -358,11 +355,11 @@ describe('tutorial course dropdown', () => {
       trigger: (wrapper: ReturnType<typeof mountPanel>) =>
         wrapper
           .findAll('button')
-          .find((button) => button.text() === 'Back to series courses')!
+          .find((button) => button.text() === 'Back to course')!
           .trigger('click'),
       done: () => {
-        expect(mocks.push).toHaveBeenCalledWith('/course-series/series#course-alice/project-b')
-        expect(mocks.tutorial.endCurrentCourse).toHaveBeenCalledOnce()
+        expect(mocks.push).toHaveBeenCalledWith('/tutorials/courses/series#lesson-alice/project-b')
+        expect(mocks.tutorial.endCurrentLesson).toHaveBeenCalledOnce()
       }
     },
     {
@@ -370,10 +367,10 @@ describe('tutorial course dropdown', () => {
       leavesPage: true,
       trigger: (wrapper: ReturnType<typeof mountPanel>) => wrapper.findAll('li')[0].trigger('click'),
       done: () =>
-        expect(mocks.tutorial.startCourse).toHaveBeenCalledWith({
+        expect(mocks.tutorial.startLesson).toHaveBeenCalledWith({
           owner: 'alice',
           name: 'project-a',
-          seriesID: 'series'
+          courseID: 'series'
         })
     },
     {
@@ -381,8 +378,8 @@ describe('tutorial course dropdown', () => {
       leavesPage: true,
       trigger: (wrapper: ReturnType<typeof mountPanel>) => wrapper.get('[aria-current="step"] button').trigger('click'),
       done: () =>
-        expect(mocks.tutorial.startCourse).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({ owner: 'alice', name: 'project-b', seriesID: 'series' })
+        expect(mocks.tutorial.startLesson).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ owner: 'alice', name: 'project-b', courseID: 'series' })
         )
     }
   ]
@@ -390,7 +387,7 @@ describe('tutorial course dropdown', () => {
   it.each(courseActions)(
     'runs $name without confirmation while the course is in its initial state, keeping editor edits guarded',
     async (action) => {
-      mocks.tutorial.isCurrentCourseInInitialState.mockReturnValue(true)
+      mocks.tutorial.isCurrentLessonInInitialState.mockReturnValue(true)
       const wrapper = mountPanel()
       await flushPromises()
       await action.trigger(wrapper)
@@ -408,8 +405,8 @@ describe('tutorial course dropdown', () => {
     await action.trigger(wrapper)
     await flushPromises()
     expect(mocks.confirm).toHaveBeenCalledOnce()
-    expect(mocks.tutorial.endCurrentCourse).not.toHaveBeenCalled()
-    expect(mocks.tutorial.startCourse).not.toHaveBeenCalled()
+    expect(mocks.tutorial.endCurrentLesson).not.toHaveBeenCalled()
+    expect(mocks.tutorial.startLesson).not.toHaveBeenCalled()
     expect(mocks.push).not.toHaveBeenCalled()
     expect(mocks.editorCtx.state.editing.resetDirty).not.toHaveBeenCalled()
 
@@ -421,15 +418,15 @@ describe('tutorial course dropdown', () => {
   })
 
   it('keeps the course when leaving for its series page is blocked', async () => {
-    mocks.tutorial.isCurrentCourseInInitialState.mockReturnValue(true)
+    mocks.tutorial.isCurrentLessonInInitialState.mockReturnValue(true)
     mocks.push.mockResolvedValue(new Error('blocked by the editor'))
     const wrapper = mountPanel()
     await wrapper
       .findAll('button')
-      .find((button) => button.text() === 'Back to series courses')!
+      .find((button) => button.text() === 'Back to course')!
       .trigger('click')
     await flushPromises()
-    expect(mocks.push).toHaveBeenCalledWith('/course-series/series#course-alice/project-b')
-    expect(mocks.tutorial.endCurrentCourse).not.toHaveBeenCalled()
+    expect(mocks.push).toHaveBeenCalledWith('/tutorials/courses/series#lesson-alice/project-b')
+    expect(mocks.tutorial.endCurrentLesson).not.toHaveBeenCalled()
   })
 })

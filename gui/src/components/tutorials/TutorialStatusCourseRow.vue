@@ -91,7 +91,7 @@ defineExpose({
       size="small"
       @click.stop="emit('restart')"
     >
-      {{ $t({ en: 'Restart course', zh: '重新开始' }) }}
+      {{ $t({ en: 'Restart lesson', zh: '重新开始' }) }}
     </UIButton>
   </li>
 </template>

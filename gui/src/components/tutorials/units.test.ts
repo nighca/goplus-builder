@@ -1,26 +1,26 @@
 import { describe, expect, it } from 'vitest'
 
-import type { CourseSeries } from '@/apis/course-series'
+import type { TutorialCourse } from '@/apis/tutorial-course'
 import { findUnitIndexOfCourse, getSeriesUnits, getUnitHeading, getUnitLabel, toChineseNumeral } from './units'
 
-function makeSeries(courses: string[], units: CourseSeries['units'] = []) {
-  return { id: '39', courses, units } as CourseSeries
+function makeSeries(lessons: string[], units: TutorialCourse['units'] = []) {
+  return { id: '39', lessons, units } as TutorialCourse
 }
 
 describe('series units as learners see them', () => {
   it('sees a series not divided into units as one untitled unit', () => {
     expect(getSeriesUnits(makeSeries(['curator/a', 'curator/b']))).toEqual([
-      { id: null, title: null, courses: ['curator/a', 'curator/b'] }
+      { id: null, title: null, lessons: ['curator/a', 'curator/b'] }
     ])
   })
 
-  it('leaves out units without courses', () => {
+  it('leaves out units without lessons', () => {
     const series = makeSeries(
       ['curator/a', 'curator/b'],
       [
-        { id: 'u1', title: 'Unit 1', courses: ['curator/a'] },
-        { id: 'u2', title: 'Unit 2', courses: [] },
-        { id: 'u3', title: 'Unit 3', courses: ['curator/b'] }
+        { id: 'u1', title: 'Unit 1', lessons: ['curator/a'] },
+        { id: 'u2', title: 'Unit 2', lessons: [] },
+        { id: 'u3', title: 'Unit 3', lessons: ['curator/b'] }
       ]
     )
     const units = getSeriesUnits(series)

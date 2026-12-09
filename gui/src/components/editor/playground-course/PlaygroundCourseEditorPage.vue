@@ -19,7 +19,7 @@ import { parseProjectFullName, stringifyProjectFullName } from '@/apis/project'
 import type { Metadata, ProjectSerialized } from '@/models/project'
 import { cloudHelpers } from '@/models/common/cloud'
 import { PlaygroundCourseProject } from '@/models/playground-course/project'
-import { useSeries } from '@/stores/course-series'
+import { useCourse } from '@/stores/tutorial-course'
 import { useSignedIn } from '@/stores/user'
 import EditorPageLayout from '@/components/common/EditorPageLayout.vue'
 import { useCopilot } from '@/components/copilot/context'
@@ -31,7 +31,7 @@ import CoursePlayground from '@/components/tutorials/playground/CoursePlayground
 import CoursePlaygroundCompletionModal from '@/components/tutorials/playground/CoursePlaygroundCompletionModal.vue'
 import type { PlaygroundCourseCompletion } from '@/components/tutorials/playground/program'
 import { UIButton, UICard, UIDetailedLoading, UIError, UILoading, useModal } from '@/components/ui'
-import { getCourseManagementRoute, getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
+import { getCourseManagementRoute, getTutorialCoursePageRoute } from '@/apps/xbuilder/router'
 import CourseActivityBar from './CourseActivityBar.vue'
 import CourseConfigDoc from './CourseConfigDoc.vue'
 import CourseResourceGrid from './CourseResourceGrid.vue'
@@ -43,7 +43,7 @@ import { getViewPath, resolveView, type CourseView } from './course-views'
 import CourseEditorNavbar from '../common/course/CourseEditorNavbar.vue'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
 import { useCreateEditing } from '../common/editing'
-import { useInvalidateSeriesCourses } from '../common/course/course-editing'
+import { useInvalidateCourseLessons } from '../common/course/course-editing'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
@@ -72,9 +72,9 @@ const projectQuery = useQueryV2({
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
 })
 useEditorPageNavigationGuard(() => projectQuery.data.value?.editing ?? null)
-useInvalidateSeriesCourses(() => projectQuery.data.value?.project ?? null)
-const seriesID = useRouteQueryParamStr('series', '')
-const seriesQuery = useSeries(() => seriesID.value || null, { mode: QueryMode.Snapshot })
+useInvalidateCourseLessons(() => projectQuery.data.value?.project ?? null)
+const courseID = useRouteQueryParamStr('course', '')
+const seriesQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
 const sessionQuery = useQueryV2({
   queryFn: async (ctx) => {
     const [session, series] = await Promise.all([composeQuery(ctx, projectQuery), composeQuery(ctx, seriesQuery)])
@@ -95,8 +95,8 @@ const isPreviewRoute = computed(() => router.currentPath.value[0] === previewPat
 usePageTitle(() => {
   const title = projectQuery.data.value?.project.metadata.displayName ?? props.projectData.metadata.displayName
   const page = isPreviewRoute.value
-    ? { en: 'Course preview', zh: '课程预览' }
-    : { en: 'Course editor', zh: '课程编辑器' }
+    ? { en: 'Lesson preview', zh: '预览这节课' }
+    : { en: 'Lesson editor', zh: '编辑这节课' }
   return [{ en: title, zh: title }, page]
 })
 const resolved = computed(() => resolveView(router.currentPath.value))
@@ -120,7 +120,7 @@ const { fn: openPreview, isLoading: isOpeningPreview } = useMessageHandle(
     returnPath = router.currentPath.value
     await router.push([previewPathPrefix])
   },
-  { en: 'Failed to open course preview', zh: '打开课程预览失败' }
+  { en: 'Failed to open lesson preview', zh: '打开预览失败' }
 )
 
 function exitPreview() {
@@ -173,10 +173,10 @@ const workingCourseName = computed(() => {
 })
 const previewCourseName = ref<string | null>(null)
 const position = computed(() =>
-  previewCourseName.value == null ? -1 : series.value?.courses.indexOf(previewCourseName.value) ?? -1
+  previewCourseName.value == null ? -1 : series.value?.lessons.indexOf(previewCourseName.value) ?? -1
 )
-const previous = computed(() => (position.value > 0 ? series.value?.courses[position.value - 1] : null))
-const next = computed(() => (position.value >= 0 ? series.value?.courses[position.value + 1] : null))
+const previous = computed(() => (position.value > 0 ? series.value?.lessons[position.value - 1] : null))
+const next = computed(() => (position.value >= 0 ? series.value?.lessons[position.value + 1] : null))
 let previewController: AbortController | null = null
 
 async function startPreviewedCourse(courseName: string | null, fromStart = true) {
@@ -212,7 +212,7 @@ async function startPreviewedCourse(courseName: string | null, fromStart = true)
     snapshot.dispose()
     if (signal.aborted) return
     capture(error, 'Failed to load course preview')
-    previewError.value = new ActionException(error, { en: 'Failed to load course preview', zh: '加载课程预览失败' })
+    previewError.value = new ActionException(error, { en: 'Failed to load lesson preview', zh: '加载预览失败' })
   }
 }
 
@@ -334,7 +334,7 @@ onUnmounted(() => {
         class="flex items-center gap-3 bg-primary-100 px-4 py-1 text-sm"
       >
         <span class="flex-1 truncate"
-          >{{ $t({ en: 'Course preview', zh: '课程预览' }) }} ·
+          >{{ $t({ en: 'Lesson preview', zh: '预览这节课' }) }} ·
           {{ preview?.metadata.displayName || preview?.name }}</span
         >
         <template v-if="series != null">
@@ -342,15 +342,15 @@ onUnmounted(() => {
             :to="
               series.owner === signedIn.username
                 ? getCourseManagementRoute(series.id)
-                : getCourseSeriesPageRoute(series.id)
+                : getTutorialCoursePageRoute(series.id)
             "
             >{{ series.title }}</RouterLink
           >
           <UIButton v-if="previous != null" type="secondary" size="small" @click="startPreviewedCourse(previous)">{{
-            $t({ en: 'Previous course', zh: '上一课' })
+            $t({ en: 'Previous lesson', zh: '上一课' })
           }}</UIButton>
           <UIButton v-if="next != null" type="secondary" size="small" @click="startPreviewedCourse(next)">{{
-            $t({ en: 'Next course', zh: '下一课' })
+            $t({ en: 'Next lesson', zh: '下一课' })
           }}</UIButton>
         </template>
         <UIButton

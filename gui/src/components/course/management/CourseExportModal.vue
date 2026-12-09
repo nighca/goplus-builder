@@ -1,18 +1,18 @@
 <script lang="ts" setup>
-/** Export a course series to a file, showing each step as it goes, and save the file once it is ready. */
+/** Export a course to a file, showing each step as it goes, and save the file once it is ready. */
 import saveAs from 'file-saver'
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import type { LocaleMessage } from '@/utils/i18n'
 import { Cancelled, capture, Exception } from '@/utils/exception'
 import { humanizeFileSize } from '@/utils/utils'
-import type { CourseSeries } from '@/apis/course-series'
+import type { TutorialCourse } from '@/apis/tutorial-course'
 import { UIButton, UIModal } from '@/components/ui'
-import CourseSeriesFileSteps, { type StepStatus } from './CourseSeriesFileSteps.vue'
-import { exportCourseSeriesFile, type CourseSeriesFileProgress, type CourseSeriesFileStep } from './course-series-file'
+import CourseFileSteps, { type StepStatus } from './CourseFileSteps.vue'
+import { exportCourseFile, type CourseFileProgress, type CourseFileStep } from './course-series-file'
 
 const props = defineProps<{
   visible: boolean
-  courseSeries: CourseSeries
+  courseSeries: TutorialCourse
 }>()
 
 const emit = defineEmits<{
@@ -22,13 +22,13 @@ const emit = defineEmits<{
 
 type Phase = 'exporting' | 'done' | 'failed'
 const phase = ref<Phase>('exporting')
-const progress = shallowRef<CourseSeriesFileProgress | null>(null)
+const progress = shallowRef<CourseFileProgress | null>(null)
 const exported = shallowRef<File | null>(null)
 const failure = shallowRef<LocaleMessage | null>(null)
 const ctrl = new AbortController()
 
-const stepLabels: Array<{ step: CourseSeriesFileStep; label: LocaleMessage }> = [
-  { step: 'read', label: { en: 'Read the series', zh: '读取课程系列' } },
+const stepLabels: Array<{ step: CourseFileStep; label: LocaleMessage }> = [
+  { step: 'read', label: { en: 'Read the course', zh: '读取课程' } },
   { step: 'download', label: { en: 'Prepare the project files', zh: '准备项目文件' } },
   { step: 'pack', label: { en: 'Pack the file', zh: '打包文件' } }
 ]
@@ -46,7 +46,7 @@ const steps = computed(() => {
 
 onMounted(async () => {
   try {
-    const file = await exportCourseSeriesFile(props.courseSeries, {
+    const file = await exportCourseFile(props.courseSeries, {
       signal: ctrl.signal,
       onProgress: (p) => (progress.value = p)
     })
@@ -58,8 +58,8 @@ onMounted(async () => {
     if (e instanceof Exception && e.userMessage != null) {
       failure.value = e.userMessage
     } else {
-      capture(e, 'failed to export course series file')
-      failure.value = { en: 'Failed to export the course series file', zh: '导出课程系列文件失败' }
+      capture(e, 'failed to export course file')
+      failure.value = { en: 'Failed to export the course file', zh: '导出课程文件失败' }
     }
     phase.value = 'failed'
   }
@@ -91,7 +91,7 @@ const summary = computed<LocaleMessage | null>(() => {
 
 <template>
   <UIModal
-    :radar="{ name: 'course-series-export-modal', desc: 'Dialog showing the export of a course series file' }"
+    :radar="{ name: 'course-series-export-modal', desc: 'Dialog showing the export of a course file' }"
     :visible="visible"
     :mask-closable="false"
     @update:visible="handleClose"
@@ -103,7 +103,7 @@ const summary = computed<LocaleMessage | null>(() => {
         </h2>
       </header>
       <div class="flex flex-col gap-5 border-t border-dividing-line-2 px-6 py-5">
-        <CourseSeriesFileSteps :steps="steps" :progress="progress" />
+        <CourseFileSteps :steps="steps" :progress="progress" />
         <p v-if="phase === 'done' && summary != null" class="m-0 rounded-md bg-green-100 p-4 text-grey-900">
           {{ $t(summary) }}
         </p>

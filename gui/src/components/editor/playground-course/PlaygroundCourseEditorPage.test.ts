@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
 import { createResolvedQueryRet } from '@/utils/query'
-import type { CourseSeries } from '@/apis/course-series'
+import type { TutorialCourse } from '@/apis/tutorial-course'
 import { ProjectType } from '@/apis/project'
 import { makeProject as makeProjectData } from '@/apis/project-test'
 import { cloudHelpers } from '@/models/common/cloud'
@@ -21,19 +21,19 @@ import UIModalProvider from '@/components/ui/modal/UIModalProvider.vue'
 import { createStarterCourseFiles } from './starter'
 import PlaygroundCourseEditorPage from './PlaygroundCourseEditorPage.vue'
 
-const { useCreateEditing, useSeries } = vi.hoisted(() => ({
+const { useCreateEditing, useCourse } = vi.hoisted(() => ({
   useCreateEditing: vi.fn(),
-  useSeries: vi.fn()
+  useCourse: vi.fn()
 }))
 vi.mock('../common/editing', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../common/editing')>()),
   useCreateEditing
 }))
 vi.mock('../common/editor-page-navigation', () => ({ useEditorPageNavigationGuard: vi.fn() }))
-vi.mock('../common/course/course-editing', () => ({ useInvalidateSeriesCourses: vi.fn() }))
-vi.mock('@/stores/course-series', async (original) => ({
-  ...(await original<typeof import('@/stores/course-series')>()),
-  useSeries
+vi.mock('../common/course/course-editing', () => ({ useInvalidateCourseLessons: vi.fn() }))
+vi.mock('@/stores/tutorial-course', async (original) => ({
+  ...(await original<typeof import('@/stores/tutorial-course')>()),
+  useCourse
 }))
 
 vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ username: 'alice' }) }))
@@ -55,7 +55,7 @@ async function makeProject(id: string) {
   return project
 }
 
-function makeSeries(): CourseSeries {
+function makeSeries(): TutorialCourse {
   const courseProjects = ['first', 'second'].map((name) => ({
     ...makeProjectData(name),
     type: ProjectType.PlaygroundCourse
@@ -68,11 +68,11 @@ function makeSeries(): CourseSeries {
     description: '',
     thumbnail: '',
     order: 1,
-    courses: courseProjects.map(({ owner, name }) => owner + '/' + name),
+    lessons: courseProjects.map(({ owner, name }) => owner + '/' + name),
     units: courseProjects.map((item) => ({
       id: 'unit-' + item.id,
       title: item.displayName,
-      courses: [item.owner + '/' + item.name]
+      lessons: [item.owner + '/' + item.name]
     })),
     createdAt: '',
     updatedAt: ''
@@ -90,7 +90,7 @@ function deferred<T>() {
 
 async function mountPreview(
   project: PlaygroundCourseProject,
-  series?: CourseSeries,
+  series?: TutorialCourse,
   copilot = new Copilot(new InMemorySkillRegistry())
 ) {
   useCreateEditing.mockReturnValue((workingProject: PlaygroundCourseProject) => ({
@@ -99,7 +99,7 @@ async function mountPreview(
     dispose: vi.fn(),
     disposeOnSignal: vi.fn()
   }))
-  useSeries.mockImplementation(() => createResolvedQueryRet(() => series ?? null))
+  useCourse.mockImplementation(() => createResolvedQueryRet(() => series ?? null))
   const { files: _, thumbnail: _thumbnail, ...metadata } = makeProjectData(project.name!)
   const projectData = {
     files: project.exportFiles(),
@@ -179,10 +179,10 @@ describe('PlaygroundCourseEditorPage Copilot restoration', () => {
     await copilot.startSession(authorTopic)
     const { router, click } = await mountPreview(await makeProject('first'), undefined, copilot)
     const previewRoute = router.currentRoute.value
-    expect(document.title).toBe('first - Course preview - XBuilder')
+    expect(document.title).toBe('first - Lesson preview - XBuilder')
     await click('Back to editor')
     const editingRoute = router.currentRoute.value
-    expect(document.title).toBe('first - Course editor - XBuilder')
+    expect(document.title).toBe('first - Lesson editor - XBuilder')
     await router.push(previewRoute.fullPath)
     await flushPromises()
     await copilot.startSession({ ...authorTopic, description: 'First learner session' })
@@ -305,14 +305,14 @@ describe('PlaygroundCourseEditorPage preview', () => {
     expect(load).not.toHaveBeenCalled()
     const initial = preview.data.value!
     initial.project.stage.setCode('println "Practice"')
-    await click('Next course')
+    await click('Next lesson')
     expect(load).toHaveBeenCalledWith('alice', 'second', expect.any(Function), expect.any(AbortSignal))
     const preferPublished = load.mock.calls[0][2]
     expect(typeof preferPublished === 'function' && preferPublished(makeProjectData('second'))).toBe(false)
     expect(preview.data.value!.courseCode).toBe(second.courseCode)
     expect(router.currentRoute.value.path).toBe(previewPath + '/stage')
     expect(initial.isDisposed).toBe(true)
-    await click('Previous course')
+    await click('Previous lesson')
     expect(preview.data.value!.courseCode).toBe(author.courseCode)
     expect(preview.data.value!.project.stage.code).toBe(author.project.stage.code)
     expect(router.currentRoute.value.path).toBe(previewPath)
@@ -341,7 +341,7 @@ describe('PlaygroundCourseEditorPage preview', () => {
 
     // The walk moves on to the next course...
     watchDisposal()
-    await click('Next course')
+    await click('Next lesson')
     expect(stillRunning).toEqual([false])
     // ...the author goes back to the editor...
     watchDisposal()
@@ -366,7 +366,7 @@ describe('PlaygroundCourseEditorPage preview, entered again', () => {
     const { wrapper, playground, router, previewPath, click } = await mountPreview(first, makeSeries())
 
     // Walking on to the next course starts loading it; the author goes back to the editor meanwhile, and in again.
-    await click('Next course')
+    await click('Next lesson')
     await click('Back to editor')
     await router.push(previewPath)
     await flushPromises()

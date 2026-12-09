@@ -8,7 +8,7 @@ import { usePageTitle } from '@/utils/utils'
 import { stringifyProjectFullName } from '@/apis/project'
 import type { Metadata, ProjectSerialized } from '@/models/project'
 import { GuidedCourseProject } from '@/models/guided-course/project'
-import { useSeries } from '@/stores/course-series'
+import { useCourse } from '@/stores/tutorial-course'
 import EditorPageLayout from '@/components/common/EditorPageLayout.vue'
 import { useTutorial } from '@/components/tutorials/tutorial'
 import { UIButton, UICard, UITextInput } from '@/components/ui'
@@ -16,7 +16,7 @@ import CourseEditorNavbar from '../common/course/CourseEditorNavbar.vue'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
 import { useCreateEditing } from '../common/editing'
 import { History } from '../common/history'
-import { useInvalidateSeriesCourses } from '../common/course/course-editing'
+import { useInvalidateCourseLessons } from '../common/course/course-editing'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
@@ -40,8 +40,8 @@ const projectQuery = useQueryV2({
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
 })
 useEditorPageNavigationGuard(() => projectQuery.data.value?.editing ?? null)
-const seriesID = useRouteQueryParamStr('series', '')
-const seriesQuery = useSeries(() => seriesID.value || null, { mode: QueryMode.Snapshot })
+const courseID = useRouteQueryParamStr('course', '')
+const seriesQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
 const sessionQuery = useQueryV2({
   queryFn: async (ctx) => {
     const [projectSession, series] = await Promise.all([
@@ -60,23 +60,23 @@ const course = computed(() => {
   const series = current?.series
   const { owner, name } = current?.project.metadata ?? {}
   if (series?.kind !== 'guided' || owner == null || name == null) return null
-  if (!series.courses.includes(stringifyProjectFullName(owner, name))) return null
-  return { owner, name, seriesID: series.id }
+  if (!series.lessons.includes(stringifyProjectFullName(owner, name))) return null
+  return { owner, name, courseID: series.id }
 })
 const { fn: learn, isLoading: isStartingCourse } = useMessageHandle(
   async () => {
-    if (course.value != null) await tutorial.startCourse(course.value)
+    if (course.value != null) await tutorial.startLesson(course.value)
   },
-  { en: 'Failed to start course', zh: '开始课程失败' }
+  { en: 'Failed to start lesson', zh: '开始上课失败' }
 )
 
 const project = computed(() => projectQuery.data.value?.project ?? null)
-useInvalidateSeriesCourses(project)
+useInvalidateCourseLessons(project)
 usePageTitle(() => {
   const title = project.value?.metadata.displayName ?? props.projectData.metadata.displayName
   return [
     { en: title, zh: title },
-    { en: 'Course editor', zh: '课程编辑器' }
+    { en: 'Lesson editor', zh: '编辑这节课' }
   ]
 })
 function validateGuidedCourseEntrypoint(value: string): LocaleMessage | null {

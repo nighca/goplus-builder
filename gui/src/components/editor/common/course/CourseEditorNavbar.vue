@@ -43,8 +43,8 @@ export async function publishCourse(project: IProject, editing: Editing, descrip
         throw error
       }
       throw new ActionException(error, {
-        en: 'the course is now public, but the release was not confirmed. Try publishing again',
-        zh: '课程已公开，但本次发布未获确认。请重试发布'
+        en: 'the lesson is now public, but the release was not confirmed. Try publishing again',
+        zh: '这节课已公开，但本次发布未获确认。请重试发布'
       })
     }
   })
@@ -62,7 +62,7 @@ export async function updateCourseThumbnail(project: IProject, editing: Editing,
 import { computed, useId, useTemplateRef } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useNetwork } from '@/utils/network'
-import type { CourseSeries } from '@/apis/course-series'
+import type { TutorialCourse } from '@/apis/tutorial-course'
 import EditorProjectDisplayName from '@/components/editor/common/navbar/EditorProjectDisplayName.vue'
 import EditorAutoSaveStateIcon from '@/components/editor/common/navbar/EditorAutoSaveStateIcon.vue'
 import NavbarImportProjectItem from '@/components/editor/common/navbar/NavbarImportProjectItem.vue'
@@ -81,7 +81,7 @@ const props = defineProps<{
   project: IProject
   editing: Editing
   history: History
-  series?: CourseSeries | null
+  series?: TutorialCourse | null
 }>()
 const courseListID = useId()
 const courseListTrigger = useTemplateRef<HTMLButtonElement>('courseListTrigger')
@@ -102,8 +102,8 @@ const publish = useMessageHandle(
       project: props.project,
       publish: (description) => publishCourse(props.project, props.editing, description)
     }),
-  { en: 'Failed to publish course', zh: '发布课程失败' },
-  { en: 'Course published', zh: '课程已发布' }
+  { en: 'Failed to publish lesson', zh: '发布这节课失败' },
+  { en: 'Lesson published', zh: '这节课已发布' }
 )
 const unpublishProjectItem = useTemplateRef<InstanceType<typeof NavbarUnpublishProjectItem>>('unpublishProjectItem')
 const makingPrivate = computed(() => unpublishProjectItem.value?.isLoading ?? false)
@@ -141,13 +141,13 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
             :editing-course="{
               owner: project.owner,
               name: project.name,
-              seriesID: series.id,
+              courseID: series.id,
               canManageSeries: canSave
             }"
             @keydown.esc="courseListTrigger?.focus()"
           />
         </template>
-        <template #tooltip-content>{{ $t({ en: 'Switch course', zh: '切换课程' }) }}</template>
+        <template #tooltip-content>{{ $t({ en: 'Switch lesson', zh: '切换到其他课' }) }}</template>
       </UIDropdownWithTooltip>
       <NavbarDropdown :trigger-radar="{ name: 'project-menu', desc: 'Open course project options' }">
         <template #trigger><UIIcon class="h-5 w-5" type="file" /></template>

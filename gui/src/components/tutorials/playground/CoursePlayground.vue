@@ -82,7 +82,10 @@ progressCollector.onProgress((value) => {
   progress.value = value
 })
 const preparationReporter = progressCollector.getSubReporter(null, 0.5)
-const startProgressReporter = progressCollector.getSubReporter({ en: 'Starting course...', zh: '启动课程中...' }, 0.5)
+const startProgressReporter = progressCollector.getSubReporter(
+  { en: 'Starting lesson...', zh: '正在开始这节课...' },
+  0.5
+)
 
 const sessionQueryRet: QueryRet<PlaygroundCourseSession> = useQueryV2({
   queryFn: async (ctx) => {
@@ -109,8 +112,8 @@ const sessionQueryRet: QueryRet<PlaygroundCourseSession> = useQueryV2({
     return session
   },
   failureSummaryMessage: {
-    en: 'Failed to start course',
-    zh: '启动课程失败'
+    en: 'Failed to start lesson',
+    zh: '无法开始这节课'
   }
 })
 
@@ -121,7 +124,7 @@ watch([session, editorQuery.data], ([s, editor]) => s?.setCodeEditor(editor), { 
 const preparedQueryRet = useQueryV2({
   queryFn: (ctx) =>
     Promise.all([
-      composeQuery(ctx, sessionQueryRet, [{ en: 'Loading course...', zh: '加载课程中...' }, 4]),
+      composeQuery(ctx, sessionQueryRet, [{ en: 'Loading lesson...', zh: '加载课程中...' }, 4]),
       composeQuery(ctx, editorQuery, [{ en: 'Loading editor...', zh: '加载编辑器中...' }])
     ])
 })
@@ -178,7 +181,7 @@ useRegisterLoading(loading)
           {{ $t(error.exception.userMessage) }}
         </UIError>
         <UIDetailedLoading v-else :percentage="progress.percentage">
-          <span>{{ $t(progress.desc ?? { en: 'Preparing course...', zh: '准备课程中...' }) }}</span>
+          <span>{{ $t(progress.desc ?? { en: 'Preparing lesson...', zh: '正在准备这节课...' }) }}</span>
         </UIDetailedLoading>
       </div>
     </main>

@@ -13,18 +13,18 @@ import {
 } from './units'
 
 const units = [
-  { id: 'u1', title: 'Unit 1', courses: ['a', 'b'] },
-  { id: 'u2', title: 'Unit 2', courses: ['c'] },
-  { id: 'u3', title: 'Unit 3', courses: [] }
+  { id: 'u1', title: 'Unit 1', lessons: ['a', 'b'] },
+  { id: 'u2', title: 'Unit 2', lessons: ['c'] },
+  { id: 'u3', title: 'Unit 3', lessons: [] }
 ]
 
-/** The units as their titles and courses, to compare without IDs. */
-function brief(edited: Array<{ title: string; courses: string[] }>) {
-  return edited.map((unit) => `${unit.title}: ${unit.courses.join(' ')}`.trim())
+/** The units as their titles and lessons, to compare without IDs. */
+function brief(edited: Array<{ title: string; lessons: string[] }>) {
+  return edited.map((unit) => `${unit.title}: ${unit.lessons.join(' ')}`.trim())
 }
 
 describe('unit list', () => {
-  it('shows each unit as its header followed by its courses', () => {
+  it('shows each unit as its header followed by its lessons', () => {
     expect(toUnitList(units)).toEqual([
       { type: 'unit', unitIndex: 0 },
       { type: 'course', courseFullName: 'a' },
@@ -71,7 +71,7 @@ describe('unit edits', () => {
     expect(new Set(split.map((unit) => unit.id)).size).toBe(4)
   })
 
-  it('puts all courses into the first unit of a series, and adds later units empty', () => {
+  it('puts all lessons into the first unit of a series, and adds later units empty', () => {
     expect(brief(addUnit([], 'Unit 1', ['a', 'b']))).toEqual(['Unit 1: a b'])
     const added = addUnit(units, 'Unit 4', ['a', 'b', 'c'])
     expect(brief(added)).toEqual(['Unit 1: a b', 'Unit 2: c', 'Unit 3:', 'Unit 4:'])
@@ -79,7 +79,7 @@ describe('unit edits', () => {
     expect(new Set(added.map((unit) => unit.id)).size).toBe(4)
   })
 
-  it('merges the courses of a removed unit into the unit before it, or after it for the first unit', () => {
+  it('merges the lessons of a removed unit into the unit before it, or after it for the first unit', () => {
     expect(brief(removeUnit(units, 1))).toEqual(['Unit 1: a b c', 'Unit 3:'])
     expect(brief(removeUnit(units, 0))).toEqual(['Unit 2: a b c', 'Unit 3:'])
   })
@@ -88,7 +88,7 @@ describe('unit edits', () => {
     expect(removeUnit([units[0]], 0)).toEqual([])
   })
 
-  it('moves a unit with its courses', () => {
+  it('moves a unit with its lessons', () => {
     expect(brief(moveUnit(units, 1, -1))).toEqual(['Unit 2: c', 'Unit 1: a b', 'Unit 3:'])
     expect(moveUnit(units, 2, 1)).toBe(units)
   })
@@ -99,15 +99,15 @@ describe('unit edits', () => {
 })
 
 describe('unit writes', () => {
-  it('writes the courses of the units with them', () => {
+  it('writes the lessons of the units with them', () => {
     expect(toUnitsParams(moveUnit(units, 1, -1), units)).toEqual({
       units: moveUnit(units, 1, -1),
-      courses: ['c', 'a', 'b']
+      lessons: ['c', 'a', 'b']
     })
   })
 
-  it('leaves the courses as they are when no unit is left', () => {
+  it('leaves the lessons as they are when no unit is left', () => {
     const onlyUnit = [units[0]]
-    expect(toUnitsParams(removeUnit(onlyUnit, 0), onlyUnit)).toEqual({ units: [], courses: ['a', 'b'] })
+    expect(toUnitsParams(removeUnit(onlyUnit, 0), onlyUnit)).toEqual({ units: [], lessons: ['a', 'b'] })
   })
 })

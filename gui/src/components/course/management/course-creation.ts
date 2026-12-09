@@ -10,8 +10,8 @@ import {
   type AddProjectParams,
   type ProjectData
 } from '@/apis/project'
-import { getCourseSeries, type CourseSeries } from '@/apis/course-series'
-import type { UpdateCourseSeries } from '@/stores/course-series'
+import { getTutorialCourse, type TutorialCourse } from '@/apis/tutorial-course'
+import type { UpdateCourse } from '@/stores/tutorial-course'
 import { toUnitsParams } from './units'
 
 /**
@@ -24,8 +24,8 @@ export class CourseCreation {
   private added = false
 
   constructor(
-    private courseSeriesID: string,
-    private updateCourseSeries: UpdateCourseSeries,
+    private courseID: string,
+    private updateTutorialCourse: UpdateCourse,
     /** The unit to add the course to, in a series divided into units. */
     private unitID: string | null = null
   ) {}
@@ -35,14 +35,16 @@ export class CourseCreation {
   }
 
   /** Create the course from what `getParams` gives, unless an earlier run already did, then add it to the series. */
-  async run(getParams: () => Promise<AddProjectParams>): Promise<{ course: ProjectData; courseSeries: CourseSeries }> {
+  async run(
+    getParams: () => Promise<AddProjectParams>
+  ): Promise<{ course: ProjectData; courseSeries: TutorialCourse }> {
     if (this.created == null) this.created = await addProject(await getParams())
     const course = this.created
     try {
       const courseSeries = await appendCourseToSeries(
-        this.courseSeriesID,
+        this.courseID,
         stringifyProjectFullName(course.owner, course.name),
-        this.updateCourseSeries,
+        this.updateTutorialCourse,
         this.unitID
       )
       this.added = true
@@ -50,8 +52,8 @@ export class CourseCreation {
     } catch (cause) {
       capture(cause, 'failed to add a new course to its series')
       throw new DefaultException({
-        en: `"${course.displayName}" was created, but adding it to the course series failed. Click "Create" again to retry adding it; no second course will be created.`,
-        zh: `"${course.displayName}"已经创建，但加入课程系列失败。再点一次"创建"只会重试加入，不会再建一门课。`
+        en: `"${course.displayName}" was created, but adding it to the course failed. Click "Create" again to retry adding it; no second lesson will be created.`,
+        zh: `"${course.displayName}"已经创建，但加入课程失败。再点一次"创建"只会重试加入，不会再建一节课。`
       })
     }
   }
@@ -76,21 +78,21 @@ export class CourseCreation {
  * Put a course at the end of a series, unless it is already there (e.g. a retry after a lost response). In a series
  * divided into units it goes at the end of the unit `unitID`, or of the last unit if that one is gone or not given.
  * The series is read right before the write and only its course list, with its units if it is divided, is sent, so
- * courses added and fields edited meanwhile are not overwritten. A gap between the read and the write remains; closing it needs a
+ * lessons added and fields edited meanwhile are not overwritten. A gap between the read and the write remains; closing it needs a
  * server-side append.
  */
 export async function appendCourseToSeries(
-  courseSeriesID: string,
+  courseID: string,
   courseFullName: string,
-  updateCourseSeries: UpdateCourseSeries,
+  updateTutorialCourse: UpdateCourse,
   unitID: string | null = null
-): Promise<CourseSeries> {
-  const current = await getCourseSeries(courseSeriesID)
-  if (current.courses.includes(courseFullName)) return current
+): Promise<TutorialCourse> {
+  const current = await getTutorialCourse(courseID)
+  if (current.lessons.includes(courseFullName)) return current
   if (current.units.length === 0) {
-    return updateCourseSeries(courseSeriesID, { courses: [...current.courses, courseFullName] })
+    return updateTutorialCourse(courseID, { lessons: [...current.lessons, courseFullName] })
   }
   const unit = current.units.find((u) => u.id === unitID) ?? current.units[current.units.length - 1]
-  const units = current.units.map((u) => (u === unit ? { ...u, courses: [...u.courses, courseFullName] } : u))
-  return updateCourseSeries(courseSeriesID, toUnitsParams(units, current.units))
+  const units = current.units.map((u) => (u === unit ? { ...u, lessons: [...u.lessons, courseFullName] } : u))
+  return updateTutorialCourse(courseID, toUnitsParams(units, current.units))
 }
