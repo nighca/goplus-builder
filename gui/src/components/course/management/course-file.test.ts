@@ -297,6 +297,106 @@ describe('v4 course archive', () => {
   })
 })
 
+describe('v3 course archive', () => {
+  const encode = (text: string) => new TextEncoder().encode(text)
+  const cover = new Uint8Array(binary)
+  const courseSeries = {
+    title: 'Legacy course',
+    description: 'Description',
+    thumbnail: { path: 'thumbnails/series.png' }
+  }
+  const thumbnail = { path: 'thumbnails/lesson.png' }
+  const entries = { [courseSeries.thumbnail.path]: cover, [thumbnail.path]: cover }
+  async function makeLegacyFile(manifest: object, files: Unzipped = {}) {
+    const bytes = await zip({
+      ...entries,
+      ...files,
+      'course-series.json': encode(JSON.stringify({ format: 'xbuilder-course-series', version: 3, ...manifest }))
+    })
+    return new File([bytes], 'course.xbcs.zip')
+  }
+
+  it('reads Guided lessons in unit order and loads the referenced example game', async () => {
+    const entrypoint = '/editor/alice/Moon/stage/code'
+    const game = await xbpHelpers.save({
+      metadata: { type: ProjectType.Game, displayName: 'Moon' },
+      files: { 'main.spx': fromText('main.spx', 'onStart => {}') }
+    })
+    const file = await makeLegacyFile(
+      {
+        courseSeries: { ...courseSeries, order: 41 },
+        courses: [
+          { title: 'First lesson', thumbnail, content: { entrypoint, prompt } },
+          {
+            title: 'Second lesson',
+            thumbnail: { path: 'thumbnails/second.png' },
+            content: { entrypoint: '/tutorials', prompt: '' }
+          }
+        ],
+        units: [{ title: 'First unit', courseCount: 2 }],
+        projects: [{ fullName: 'alice/Moon', name: 'Moon', path: 'projects/0.xbp' }]
+      },
+      { 'projects/0.xbp': new Uint8Array(await game.arrayBuffer()), 'thumbnails/second.png': cover }
+    )
+    const archive = await readCourseFile(file)
+    expect(archive.course).toMatchObject({ title: courseSeries.title, kind: 'guided' })
+    expect(archive.course.order).toBeUndefined()
+    expect(archive.units).toEqual([{ title: 'First unit', lessonCount: 2 }])
+    expect(archive.lessons.map(({ project }) => project.metadata.displayName)).toEqual([
+      'First lesson',
+      'Second lesson'
+    ])
+    expect(archive.lessons[0].name).toBeUndefined()
+    const project = archive.lessons[0].project
+    expect(project.metadata.type).toBe(ProjectType.GuidedCourse)
+    expect(await toConfig(project.files['index.json']!)).toEqual({ entrypoint })
+    expect(await toText(project.files['prompt.md']!)).toBe(prompt)
+    expect(archive.projects).toEqual([{ owner: 'alice', name: 'Moon', project: expect.anything() }])
+    expect(await toText(archive.projects[0].project.files['main.spx']!)).toBe('onStart => {}')
+  })
+
+  it('reads Playground project files directly from the course folder', async () => {
+    const folder = 'courses/0'
+    const videoPath = 'assets/videos/story/story.webm'
+    const config = { project: { type: 'spx', root: 'practice' }, inEditorPath: '/stage/code', copilotContext: '' }
+    const file = await makeLegacyFile(
+      {
+        courseSeries: { ...courseSeries, kind: 'playground' },
+        courses: [{ title: 'Watch', thumbnail, files: folder }]
+      },
+      {
+        [folder + '/index.json']: encode(JSON.stringify(config)),
+        [folder + '/main_course.gox']: encode('onStart => { showVideo "story" }'),
+        [folder + '/practice/assets/index.json']: encode('{}'),
+        [folder + '/practice/main.spx']: encode('onStart => {}'),
+        [folder + '/assets/videos/story/index.json']: encode(
+          JSON.stringify({ path: 'story.webm', builder_id: 'story' })
+        ),
+        [folder + '/' + videoPath]: cover,
+        [folder + '/notes/说明.md']: encode('附注')
+      }
+    )
+    const archive = await readCourseFile(file)
+    const { metadata, files } = archive.lessons[0].project
+    expect(metadata).toMatchObject({ type: ProjectType.PlaygroundCourse, displayName: 'Watch' })
+    expect(await toConfig(files['index.json']!)).toEqual(config)
+    expect(await toText(files['practice/main.spx']!)).toBe('onStart => {}')
+    expect(await toText(files['notes/说明.md']!)).toBe('附注')
+    expect(new Uint8Array(await files[videoPath]!.arrayBuffer())).toEqual(cover)
+    expect(new Uint8Array(await metadata.thumbnail!.arrayBuffer())).toEqual(cover)
+  })
+
+  it('rejects a Guided lesson whose referenced game is missing', async () => {
+    const file = await makeLegacyFile({
+      courseSeries,
+      courses: [{ title: 'First lesson', thumbnail, content: { entrypoint: '/editor/alice/Moon', prompt } }]
+    })
+    await expect(readCourseFile(file)).rejects.toMatchObject({
+      userMessage: { en: 'Missing sample projects: alice/Moon' }
+    })
+  })
+})
+
 const owner = 'curator'
 const options = { owner, target: null, newCourseOrder: 70, createReleases: false }
 function archive(entrypoint = '/tutorials'): CourseArchive {

@@ -1,23 +1,12 @@
 import { isEqual } from 'lodash'
 import { nanoid } from 'nanoid'
-import { z } from 'zod'
-import { ActionException, Cancelled, capture, DefaultException } from '@/utils/exception'
+import { ActionException, capture, DefaultException } from '@/utils/exception'
 import { getExtFromMime } from '@/utils/file'
-import { extname, filename, validatePathSegment } from '@/utils/path'
+import { extname } from '@/utils/path'
 import { ProgressReporter } from '@/utils/progress'
-import { unzip, zip, type Unzipped, type Zippable } from '@/utils/zip'
+import { zip, type Zippable } from '@/utils/zip'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
-import {
-  addCourse,
-  deleteCourse,
-  getCourse,
-  listSignedInUserCourses,
-  updateCourse,
-  courseDescriptionMaxLength,
-  courseTitleMaxLength,
-  courseUnitTitleMaxLength,
-  type Course
-} from '@/apis/course'
+import { addCourse, deleteCourse, getCourse, listSignedInUserCourses, updateCourse, type Course } from '@/apis/course'
 import {
   addProject,
   deleteProject,
@@ -33,60 +22,25 @@ import {
 import { createProjectRelease } from '@/apis/project-release'
 import { createAIDescriptionFiles } from '@/models/common'
 import { cloudHelpers, createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud'
-import { File as LazyFile } from '@/models/common/file'
 import { xbpHelpers } from '@/models/common/xbp'
 import { GuidedCourseProject } from '@/models/guided-course/project'
-import { PlaygroundCourseProject } from '@/models/playground-course/project'
 import { generateReleaseName, type ProjectSerialized } from '@/models/project'
 import type { CourseWithLessons } from '@/stores/course'
 import { defaultCourseThumbnail } from '@/components/project/common/default-course-thumbnail'
 import { courseProjectTypes } from './kind'
+import {
+  addExample,
+  checkType,
+  editorProjectPrefix,
+  exampleKey,
+  getGuidedExample,
+  type CourseArchive,
+  type ProjectAddress
+} from './course-archive/common'
+import { extension, format, manifestFileName, version, type Manifest } from './course-archive/v4'
 
-const manifestFileName = 'course.json'
-const format = 'xbuilder-course'
-const version = 4
-const archivePath = z
-  .string()
-  .refine((path) => !path.includes('\\') && path.split('/').every((part) => validatePathSegment(part) == null))
-const projectName = z
-  .string()
-  .min(1)
-  .max(projectNameMaxLength)
-  .regex(/^[\w-]+$/)
-const projectEntry = z.object({ path: archivePath, owner: z.string().min(1).optional(), name: projectName.optional() })
-const exampleEntry = z.object({ path: archivePath, owner: z.string().min(1), name: projectName })
-const manifestSchema = z.object({
-  format: z.literal(format),
-  version: z.literal(version),
-  course: z.object({
-    kind: z.enum(['guided', 'playground']),
-    title: z.string().min(1).max(courseTitleMaxLength),
-    description: z.string().max(courseDescriptionMaxLength),
-    order: z.number().int().optional(),
-    thumbnail: z.object({ path: archivePath }).nullable()
-  }),
-  lessons: z.array(projectEntry),
-  units: z
-    .array(
-      z.object({
-        title: z.string().min(1).max(courseUnitTitleMaxLength),
-        lessonCount: z.number().int().nonnegative()
-      })
-    )
-    .default([]),
-  projects: z.array(exampleEntry).default([])
-})
-type Manifest = z.infer<typeof manifestSchema>
-
-function checkType(project: ProjectSerialized, expected: ProjectType, label: string) {
-  if (project.metadata.type !== expected)
-    throw new DefaultException({
-      en: `Expected a ${expected} project in ${label}`,
-      zh: `${label} 中的项目应为 ${expected} 类型`
-    })
-}
-
-type ProjectAddress = { owner: string; name: string }
+export { getGuidedExample, type CourseArchive } from './course-archive/common'
+export { readCourseFile } from './course-archive'
 
 export async function exportCourseFile(
   course: Course,
@@ -161,7 +115,7 @@ export async function exportCourseFile(
   signal?.throwIfAborted()
   onProgress?.({ step: 'pack', done: 0, total: 0, files: null })
   const bytes = await zip(entries, { level: 0, signal })
-  return new globalThis.File([bytes], course.title + '.xbc.zip', { type: 'application/zip' })
+  return new globalThis.File([bytes], course.title + `.${extension}`, { type: 'application/zip' })
 }
 
 export type CourseFileStep = 'read' | 'check' | 'download' | 'pack' | 'upload' | 'commit' | 'cleanup' | 'undo'
@@ -174,101 +128,9 @@ export type CourseFileProgress = {
   files: { done: number; total: number } | null
 }
 
-type CourseFileTaskOptions = {
+export type CourseFileTaskOptions = {
   signal?: AbortSignal
   onProgress?: (progress: CourseFileProgress) => void
-}
-
-export type CourseArchive = {
-  course: Omit<Manifest['course'], 'thumbnail'> & { thumbnail: LazyFile | null }
-  lessons: Array<{ name?: string; project: ProjectSerialized }>
-  units: Manifest['units']
-  /** Sample Game projects opened by Guided lessons, identified by the address in the original entrypoint. */
-  projects: Array<ProjectAddress & { project: ProjectSerialized }>
-}
-
-/** Reads and checks the archive before anything is written to the destination. */
-export async function readCourseFile(
-  file: globalThis.File,
-  { signal, onProgress }: CourseFileTaskOptions = {}
-): Promise<CourseArchive> {
-  try {
-    signal?.throwIfAborted()
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    signal?.throwIfAborted()
-    const entries = await unzip(bytes, { signal })
-    onProgress?.({ step: 'check', done: 0, total: 0, files: null })
-    const raw = JSON.parse(new TextDecoder().decode(readEntry(entries, manifestFileName)))
-    if (raw?.format !== format || raw?.version !== version)
-      throw new DefaultException({
-        en: 'Unsupported course file format',
-        zh: '不支持的课程文件格式'
-      })
-    const { course: archivedCourse, lessons, units, projects } = manifestSchema.parse(raw)
-    if (units.length && units.reduce((sum, unit) => sum + unit.lessonCount, 0) !== lessons.length) {
-      throw new DefaultException({
-        en: 'The number of lessons in the units does not match the lesson list',
-        zh: '单元中的课数与课列表不符'
-      })
-    }
-    const usedPaths = new Set([manifestFileName])
-    function takeEntry(path: string) {
-      if (usedPaths.has(path)) throw new DefaultException({ en: `Repeated file: ${path}`, zh: `文件重复：${path}` })
-      usedPaths.add(path)
-      return readEntry(entries, path)
-    }
-    async function readProject(path: string, type: ProjectType) {
-      signal?.throwIfAborted()
-      const project = await xbpHelpers.load(new globalThis.File([takeEntry(path)], filename(path)))
-      signal?.throwIfAborted()
-      checkType(project, type, path)
-      return project
-    }
-    let thumbnail: LazyFile | null = null
-    if (archivedCourse.thumbnail != null) {
-      const path = archivedCourse.thumbnail.path
-      const data = takeEntry(path)
-      thumbnail = new LazyFile(filename(path), async () => data.slice().buffer)
-    }
-    const serializedLessons: CourseArchive['lessons'] = []
-    const expectedExamples = new Map<string, ProjectAddress>()
-    for (const lesson of lessons) {
-      const project = await readProject(lesson.path, courseProjectTypes[archivedCourse.kind])
-      const model = archivedCourse.kind === 'guided' ? new GuidedCourseProject() : new PlaygroundCourseProject()
-      try {
-        // Validate the files through the editor model; keep the original XBP files, including additional assets.
-        await model.load(project, signal)
-        if (model instanceof GuidedCourseProject) addExample(expectedExamples, model.entrypoint)
-      } finally {
-        model.dispose()
-      }
-      serializedLessons.push({ name: lesson.name, project })
-    }
-    const serializedExamples: CourseArchive['projects'] = []
-    for (const { owner, name, path } of projects) {
-      if (!expectedExamples.delete(exampleKey({ owner, name })))
-        throw new DefaultException({
-          en: `Unexpected sample project ${owner}/${name}`,
-          zh: `课程未引用此示例项目，或清单中重复列出了它：${owner}/${name}`
-        })
-      serializedExamples.push({ owner, name, project: await readProject(path, ProjectType.Game) })
-    }
-    if (expectedExamples.size > 0) {
-      const missing = [...expectedExamples.values()].map(({ owner, name }) => owner + '/' + name).join(', ')
-      throw new DefaultException({ en: `Missing sample projects: ${missing}`, zh: `缺少示例项目：${missing}` })
-    }
-    signal?.throwIfAborted()
-    return {
-      course: { ...archivedCourse, thumbnail },
-      lessons: serializedLessons,
-      units,
-      projects: serializedExamples
-    }
-  } catch (cause) {
-    signal?.throwIfAborted()
-    if (cause instanceof DefaultException || cause instanceof Cancelled) throw cause
-    throw new ActionException(cause, { en: 'Invalid course file', zh: '无效的课程文件' })
-  }
 }
 
 function apiError(error: unknown, code: ApiExceptionCode) {
@@ -600,24 +462,6 @@ export async function importCourseFile(
   return { course: imported, retainedProjects: await removeProjects(target?.lessons ?? []) }
 }
 
-function exampleKey({ owner, name }: ProjectAddress) {
-  return `${owner}/${name}`.toLowerCase()
-}
-
-// Match only the project identity, so the path within the editor, query and hash survive a move.
-const editorProjectPrefix = /^\/editor\/([^/?#]+)\/([^/?#]+)/
-
-export function getGuidedExample(entrypoint: string): ProjectAddress | null {
-  const match = editorProjectPrefix.exec(entrypoint)
-  if (match == null) return null
-  try {
-    return { owner: decodeURIComponent(match[1]), name: decodeURIComponent(match[2]) }
-  } catch {
-    // An unfinished draft can contain an incomplete escape in its starting path.
-    return null
-  }
-}
-
 export async function rewriteGuidedExample(
   project: ProjectSerialized,
   copies: ReadonlyMap<string, ProjectAddress>,
@@ -638,15 +482,4 @@ export async function rewriteGuidedExample(
   } finally {
     lessonProject.dispose()
   }
-}
-
-function addExample(examples: Map<string, ProjectAddress>, entrypoint: string) {
-  const address = getGuidedExample(entrypoint)
-  if (address != null && !examples.has(exampleKey(address))) examples.set(exampleKey(address), address)
-}
-
-function readEntry(entries: Unzipped, path: string) {
-  if (!Object.hasOwn(entries, path))
-    throw new DefaultException({ en: `Missing file: ${path}`, zh: `缺少文件：${path}` })
-  return entries[path]
 }
