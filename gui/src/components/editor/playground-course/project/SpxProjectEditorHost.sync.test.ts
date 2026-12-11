@@ -72,7 +72,7 @@ function makeProject() {
   return project
 }
 
-async function mountInCourseEditor(at: string) {
+async function mountInLessonEditor(at: string) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/editor/:owner/:name/:inEditorPath*', component: { render: () => null } }]
@@ -82,7 +82,7 @@ async function mountInCourseEditor(at: string) {
   const project = makeProject()
   const history = new History(project)
   // The Playground Course Editor opens the project while the route's path is inside its root.
-  const CourseEditorStandIn = defineComponent({
+  const CourseProjectEditorStandIn = defineComponent({
     setup() {
       const inEditorRouter = useScopedRouterWithPathParam('inEditorPath')
       const projectRouter = makeChildScopedRouter(inEditorRouter, ['project'])
@@ -97,7 +97,7 @@ async function mountInCourseEditor(at: string) {
     }
   })
   const wrapper = mount(UIModalProvider, {
-    slots: { default: () => h(CourseEditorStandIn) },
+    slots: { default: () => h(CourseProjectEditorStandIn) },
     global: {
       plugins: [createI18n({ lang: 'en' }), router],
       directives: { radar: {} },
@@ -110,7 +110,7 @@ async function mountInCourseEditor(at: string) {
 }
 
 /** Where the activity bar takes the author: `router.push`, then whatever the host and the state do about it. */
-async function go(router: Awaited<ReturnType<typeof mountInCourseEditor>>['router'], path: string) {
+async function go(router: Awaited<ReturnType<typeof mountInLessonEditor>>['router'], path: string) {
   await router.push(path)
   await flushPromises()
 }
@@ -122,7 +122,7 @@ describe('SpxProjectEditorHost with a real editor state', () => {
 
   it('opens a new author editor at its default selection', async () => {
     const syncWithRouter = vi.spyOn(EditorState.prototype, 'syncWithRouter')
-    const { wrapper, router, state } = await mountInCourseEditor(coursePath('program'))
+    const { wrapper, router, state } = await mountInLessonEditor(coursePath('program'))
     const editor = syncWithRouter.mock.contexts[0] as EditorState
     expect(state.value).toBeNull()
     expect(router.currentRoute.value.path).toBe(coursePath('program'))
@@ -135,7 +135,7 @@ describe('SpxProjectEditorHost with a real editor state', () => {
   })
 
   it('uses explicit history paths after another view is opened', async () => {
-    const { wrapper, router, state } = await mountInCourseEditor(coursePath('project', 'sprites', 'Lita', 'code'))
+    const { wrapper, router, state } = await mountInLessonEditor(coursePath('project', 'sprites', 'Lita', 'code'))
     await go(router, coursePath('project', 'stage', 'code'))
     await go(router, coursePath('program'))
     router.back()
@@ -149,7 +149,7 @@ describe('SpxProjectEditorHost with a real editor state', () => {
   })
 
   it('keeps project selection while a learner preview navigates', async () => {
-    const { wrapper, router, state } = await mountInCourseEditor(coursePath('project', 'stage', 'code'))
+    const { wrapper, router, state } = await mountInLessonEditor(coursePath('project', 'stage', 'code'))
     const editor = state.value
     await go(router, '/editor/curator/first-course/preview/sprites/Bird/code')
     expect(state.value).toBeNull()
@@ -162,7 +162,7 @@ describe('SpxProjectEditorHost with a real editor state', () => {
   })
 
   it('comes back to the stage it was left on, not to the first sprite', async () => {
-    const { wrapper, router, state } = await mountInCourseEditor(coursePath('project', 'sprites', 'Lita', 'code'))
+    const { wrapper, router, state } = await mountInLessonEditor(coursePath('project', 'sprites', 'Lita', 'code'))
     await go(router, coursePath('project', 'stage'))
     const left = router.currentRoute.value.fullPath
     expect(state.value?.selected.type).toBe('stage')
@@ -177,7 +177,7 @@ describe('SpxProjectEditorHost with a real editor state', () => {
   })
 
   it('comes back to the map it was left on', async () => {
-    const { wrapper, router, state } = await mountInCourseEditor(coursePath('project', 'sprites', 'Lita', 'code'))
+    const { wrapper, router, state } = await mountInLessonEditor(coursePath('project', 'sprites', 'Lita', 'code'))
     await go(router, coursePath('project', 'map', 'sprites', 'Bird'))
     const left = router.currentRoute.value.fullPath
     expect(state.value?.selectedEditMode).toBe('map')
@@ -191,7 +191,7 @@ describe('SpxProjectEditorHost with a real editor state', () => {
   })
 
   it('stays where it is when the project button is clicked while the project is already open', async () => {
-    const { wrapper, router, state } = await mountInCourseEditor(coursePath('project', 'sprites', 'Lita', 'code'))
+    const { wrapper, router, state } = await mountInLessonEditor(coursePath('project', 'sprites', 'Lita', 'code'))
     await go(router, coursePath('project', 'stage'))
     const at = router.currentRoute.value.fullPath
 

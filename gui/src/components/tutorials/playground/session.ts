@@ -9,14 +9,14 @@ import type { Copilot, Session as CopilotSession } from '@/components/copilot/co
 import type { EditorState } from '@/components/editor/game/editor-state'
 import type { CodeEditor } from '@/components/editor/game/spx-code-editor'
 
-import { PlaygroundCourseProgram, type PlaygroundCourseCompletion, type PlaygroundCoursePresentation } from './program'
+import { PlaygroundLessonProgram, type PlaygroundLessonCompletion, type PlaygroundLessonPresentation } from './program'
 import { getPlaygroundCopilotTopic } from './copilot-topic'
 
-export type PlaygroundCourseSessionOptions = {
+export type PlaygroundLessonSessionOptions = {
   project: PlaygroundCourseProject
   editorState: EditorState
   copilot: Copilot
-  presentation: PlaygroundCoursePresentation
+  presentation: PlaygroundLessonPresentation
   readiness: ReadinessScope
   /** Reports Course startup through the first configuration rendering. */
   startReporter: ProgressReporter
@@ -26,16 +26,16 @@ export type PlaygroundCourseSessionOptions = {
  * Holds the Course's editor session, including UI state, Copilot session and Program.
  * It remains available for editing after Program completes, and is disposed on Course leave.
  */
-export class PlaygroundCourseSession extends Emitter<{
+export class PlaygroundLessonSession extends Emitter<{
   /** The learner project changed after startup finished, even if changed back. */
   progressed: void
-  completed: PlaygroundCourseCompletion
+  completed: PlaygroundLessonCompletion
   failed: Exception
 }> {
   readonly project: PlaygroundCourseProject
   readonly editorState: EditorState
   private readonly copilot: Copilot
-  private readonly program: PlaygroundCourseProgram
+  private readonly program: PlaygroundLessonProgram
   private copilotSession: CopilotSession | null = null
   private started = false
   private startingRef = ref(true)
@@ -61,7 +61,7 @@ export class PlaygroundCourseSession extends Emitter<{
     return this.errorRef.value
   }
 
-  constructor(private readonly options: PlaygroundCourseSessionOptions) {
+  constructor(private readonly options: PlaygroundLessonSessionOptions) {
     super()
     this.project = options.project
     this.editorState = options.editorState
@@ -71,7 +71,7 @@ export class PlaygroundCourseSession extends Emitter<{
       if (this.copilotSession != null && this.copilot.currentSession === this.copilotSession)
         this.copilot.endCurrentSession()
     })
-    this.program = new PlaygroundCourseProgram({
+    this.program = new PlaygroundLessonProgram({
       project: this.project,
       editorState: this.editorState,
       copilot: this.copilot,

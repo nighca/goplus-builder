@@ -8,9 +8,9 @@ import { GuidedCourseProject } from '@/models/guided-course/project'
 import type { Copilot, Topic } from '@/components/copilot/copilot'
 import { tagName as highlightLinkTagName } from '@/components/copilot/markdown-elements/HighlightLink.vue'
 
-import type { CourseIdentifier } from '../tutorial'
-import { tagName as tutorialCourseSuccessTagName } from './TutorialCourseSuccess.vue'
-import { tutorialCourseAbandonDismissal, tutorialCourseAbandonPrediction } from './tutorial-course-abandon'
+import type { LessonIdentifier } from '../tutorial'
+import { tagName as tutorialLessonSuccessTagName } from './TutorialLessonSuccess.vue'
+import { tutorialLessonAbandonDismissal, tutorialLessonAbandonPrediction } from './tutorial-lesson-abandon'
 
 const guidedTutorialKey: InjectionKey<GuidedTutorial> = Symbol('guided-tutorial')
 
@@ -37,15 +37,15 @@ export class GuidedTutorial {
     private copilot: Copilot,
     private router: Router,
     private routeReadiness: ReadinessScope,
-    private currentCourseRef: WritableComputedRef<CourseIdentifier | null>
+    private currentLessonRef: WritableComputedRef<LessonIdentifier | null>
   ) {}
 
-  get currentCourse() {
-    return this.currentCourseRef.value
+  get currentLesson() {
+    return this.currentLessonRef.value
   }
 
   /** Whether the learner has not interacted in the Copilot session of the current course. */
-  isCurrentCourseInInitialState(): boolean {
+  isCurrentLessonInInitialState(): boolean {
     const session = this.copilot.currentSession
     return session == null || !isGuidedTutorialTopic(session.topic) || !session.userInteracted
   }
@@ -58,21 +58,21 @@ export class GuidedTutorial {
     this.abandonPredictionCountRef.value = 0
   }
 
-  async enterCourse(courseData: ProjectSerialized<Metadata>, seriesID: string, signal: AbortSignal): Promise<void> {
-    const course = new GuidedCourseProject()
-    course.disposeOnSignal(signal)
-    await course.load(courseData, signal)
+  async enterLesson(projectData: ProjectSerialized<Metadata>, courseID: string, signal: AbortSignal): Promise<void> {
+    const lessonProject = new GuidedCourseProject()
+    lessonProject.disposeOnSignal(signal)
+    await lessonProject.load(projectData, signal)
     signal.throwIfAborted()
-    const { owner, name } = course.metadata
+    const { owner, name } = lessonProject.metadata
     if (owner == null || name == null) throw new Error('Expected a loaded Guided course project')
-    const topic = this.generateTopic(course)
+    const topic = this.generateTopic(lessonProject)
     try {
       this.copilot.endCurrentSession()
-      this.currentCourseRef.value = { owner, name, seriesID }
+      this.currentLessonRef.value = { owner, name, courseID }
       this.abandonPredictionCountRef.value = 0
 
-      if (course.entrypoint) {
-        const failure = await this.router.replace(course.entrypoint)
+      if (lessonProject.entrypoint) {
+        const failure = await this.router.replace(lessonProject.entrypoint)
         if (isNavigationFailure(failure)) throw failure
         await this.routeReadiness.untilReady()
       }
@@ -89,15 +89,15 @@ export class GuidedTutorial {
       )
     } catch (error) {
       console.error('Failed to enter course:', error)
-      this.endCurrentCourse()
+      this.endCurrentLesson()
       throw error
     }
   }
 
-  protected generateTopic(course: GuidedCourseProject): GuidedTutorialTopic {
-    const { id, displayName: title } = course.metadata
+  protected generateTopic(lessonProject: GuidedCourseProject): GuidedTutorialTopic {
+    const { id, displayName: title } = lessonProject.metadata
     if (id == null || title == null) throw new Error('Expected a loaded Guided course project')
-    const { prompt, entrypoint } = course
+    const { prompt, entrypoint } = lessonProject
     return {
       isTutorialTopic: true,
       title: { en: title, zh: title },
@@ -139,7 +139,7 @@ Then guide the user through each step. For each step:
 4. If the user has any questions, answer them based on the course information provided. If the question is outside the scope of the course, redirect the user to the core course content.
 5. If the user finished current step, move on to the next step.
 
-If all steps are completed according to the criteria, invoke a success dialog using <${tutorialCourseSuccessTagName} />.
+If all steps are completed according to the criteria, invoke a success dialog using <${tutorialLessonSuccessTagName} />.
 
 **Course Abandon-Prediction and Dismissal**
 **Rules:**
@@ -148,8 +148,8 @@ Predict abandon when:
 2. **Irrelevant Actions**: User frequently performs actions that open unrelated modals, side panels, settings, etc., without returning to the task.
 
 **Protocol:**
-When deviation is detected based on the rules above, insert <${tutorialCourseAbandonPrediction.tagName} /> in your response.
-When the user returns to the course (by clicking "return to course" or showing clear intent to continue), insert <${tutorialCourseAbandonDismissal.tagName} /> in your response to dismiss and continue.
+When deviation is detected based on the rules above, insert <${tutorialLessonAbandonPrediction.tagName} /> in your response.
+When the user returns to the course (by clicking "return to course" or showing clear intent to continue), insert <${tutorialLessonAbandonDismissal.tagName} /> in your response to dismiss and continue.
 
 When coding tasks are involved:
 
@@ -204,17 +204,17 @@ This is an example for messages between you and the user in a course:
 
   Great job! You have successfully removed the project.
 
-  <${tutorialCourseSuccessTagName} />
+  <${tutorialLessonSuccessTagName} />
 `,
       reactToEvents: true,
       endable: false
     }
   }
 
-  endCurrentCourse() {
+  endCurrentLesson() {
     this.copilot.close()
     this.copilot.endCurrentSession()
-    this.currentCourseRef.value = null
+    this.currentLessonRef.value = null
     this.abandonPredictionCountRef.value = 0
   }
 }

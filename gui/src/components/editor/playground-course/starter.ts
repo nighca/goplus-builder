@@ -28,7 +28,7 @@ Editor.Runtime.onLog log => {
  * Build the files a new Playground Course starts with. A course cannot start empty: the Course Editor needs the
  * configuration to find the embedded project, the learner needs a project to work in, and Preview needs a program.
  */
-export function createStarterCourseFiles(
+export function createStarterLessonFiles(
   /** The embedded project's files, keyed by path relative to the project root. */
   projectFiles: Files
 ): Files {

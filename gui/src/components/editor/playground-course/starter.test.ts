@@ -2,16 +2,16 @@ import { describe, expect, it } from 'vitest'
 
 import { fromConfig, toText, type Files } from '@/models/common/file'
 import { configFilePath, mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
-import { createStarterCourseFiles } from './starter'
+import { createStarterLessonFiles } from './starter'
 
 /** The smallest SPX project that loads, standing in for the default project the app builds. */
 function projectFiles(): Files {
   return { 'assets/index.json': fromConfig('index.json', {}) }
 }
 
-describe('createStarterCourseFiles', () => {
+describe('createStarterLessonFiles', () => {
   it('produces a course the editor can open', async () => {
-    const files = createStarterCourseFiles(projectFiles())
+    const files = createStarterLessonFiles(projectFiles())
 
     const project = new PlaygroundCourseProject()
     await project.loadFiles(files)
@@ -27,7 +27,7 @@ describe('createStarterCourseFiles', () => {
   })
 
   it('starts the author with a program that only uses calls a course can rely on', async () => {
-    const files = createStarterCourseFiles(projectFiles())
+    const files = createStarterLessonFiles(projectFiles())
     const program = await toText(files[mainCourseFilePath]!)
 
     expect(program).toContain('onStart')
@@ -40,7 +40,7 @@ describe('createStarterCourseFiles', () => {
   })
 
   it('gives the learner a project to work in', async () => {
-    const files = createStarterCourseFiles(projectFiles())
+    const files = createStarterLessonFiles(projectFiles())
     const paths = Object.keys(files)
 
     expect(paths).toContain(configFilePath)
