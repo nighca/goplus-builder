@@ -143,8 +143,17 @@ describe('v4 course archive', () => {
       { id: 'a', title: 'Empty', lessons: [] },
       { id: 'b', title: 'Lessons', lessons: course.lessons }
     ]
-    const onProgress = vi.fn()
-    const file = await exportCourseFile(course, { onProgress })
+    const saveXbp = vi.spyOn(xbpHelpers, 'save')
+    const onProgress = vi.fn(({ step }: CourseFileProgress) => {
+      if (step === 'pack') {
+        const loaded = vi.mocked(getProject).mock.invocationCallOrder
+        const packed = saveXbp.mock.invocationCallOrder
+        expect(packed[0]).toBeLessThan(loaded[1])
+        expect(packed[1]).toBeLessThan(loaded[2])
+        expect(packed).toHaveLength(3)
+      }
+    })
+    const file = await exportCourseFile(course, { onProgress }).finally(() => saveXbp.mockRestore())
     expect(onProgress.mock.calls).toEqual([
       [{ step: 'read', done: 0, total: 0, files: null }],
       [{ step: 'download', done: 0, total: 2, files: null }],
@@ -290,6 +299,12 @@ describe('v4 course archive', () => {
       userMessage: { en: 'Missing file: ' + coursePath }
     })
   })
+  it('rejects a mismatched archive format after selecting the reader', async () => {
+    const file = await makeArchive({ ...courseManifest, format: 'xbuilder-course-series' }, await guidedEntry())
+    await expect(readCourseFile(file)).rejects.toMatchObject({
+      userMessage: { en: 'Invalid course file' }
+    })
+  })
   it('returns cancellation without treating it as a damaged file', async () => {
     const signal = AbortSignal.abort(new Error('Cancelled by user'))
     await expect(readCourseFile(new File([], 'invalid'), { signal })).rejects.toBe(signal.reason)
@@ -317,7 +332,7 @@ describe('v3 course archive', () => {
   }
 
   it('reads Guided lessons in unit order and loads the referenced example game', async () => {
-    const entrypoint = '/editor/alice/Moon/stage/code'
+    const entrypoint = '/editor/%61lice/%4Doon/stage/code'
     const game = await xbpHelpers.save({
       metadata: { type: ProjectType.Game, displayName: 'Moon' },
       files: { 'main.spx': fromText('main.spx', 'onStart => {}') }
@@ -334,7 +349,7 @@ describe('v3 course archive', () => {
           }
         ],
         units: [{ title: 'First unit', courseCount: 2 }],
-        projects: [{ fullName: 'alice/Moon', name: 'Moon', path: 'projects/0.xbp' }]
+        projects: [{ fullName: '%61lice/%4Doon', name: 'Moon', path: 'projects/0.xbp' }]
       },
       { 'projects/0.xbp': new Uint8Array(await game.arrayBuffer()), 'thumbnails/second.png': cover }
     )
@@ -353,6 +368,17 @@ describe('v3 course archive', () => {
     expect(await toText(project.files['prompt.md']!)).toBe(prompt)
     expect(archive.projects).toEqual([{ owner: 'alice', name: 'Moon', project: expect.anything() }])
     expect(await toText(archive.projects[0].project.files['main.spx']!)).toBe('onStart => {}')
+  })
+
+  it('truncates a legacy lesson title to the project display name limit', async () => {
+    const displayName = 'A'.repeat(99) + '🌕'
+    const file = await makeLegacyFile({
+      courseSeries,
+      courses: [{ title: displayName + ' and beyond', thumbnail, content: { entrypoint: '/tutorials', prompt } }]
+    })
+
+    const archive = await readCourseFile(file)
+    expect(archive.lessons[0].project.metadata.displayName).toBe(displayName)
   })
 
   it('reads Playground project files directly from the course folder', async () => {
@@ -384,6 +410,20 @@ describe('v3 course archive', () => {
     expect(await toText(files['notes/说明.md']!)).toBe('附注')
     expect(new Uint8Array(await files[videoPath]!.arrayBuffer())).toEqual(cover)
     expect(new Uint8Array(await metadata.thumbnail!.arrayBuffer())).toEqual(cover)
+  })
+
+  it.each([
+    ['guided', 'Missing Guided lesson content'],
+    ['playground', 'Missing Playground lesson files']
+  ])('rejects a %s lesson without its required content', async (kind, message) => {
+    const file = await makeLegacyFile({
+      courseSeries: { ...courseSeries, kind },
+      courses: [{ title: 'First lesson', thumbnail }]
+    })
+
+    await expect(readCourseFile(file)).rejects.toMatchObject({
+      userMessage: { en: `${message}: First lesson` }
+    })
   })
 
   it('rejects a Guided lesson whose referenced game is missing', async () => {

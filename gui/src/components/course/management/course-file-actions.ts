@@ -3,7 +3,7 @@ import type { Course } from '@/apis/course'
 import { useModal } from '@/components/ui'
 import CourseExportModal from './CourseExportModal.vue'
 import CourseImportModal from './CourseImportModal.vue'
-import { courseArchiveExtensions } from './course-archive'
+import { courseArchiveExtensions } from './course-file'
 
 /**
  * Export a course to a course file, and import files into a course or as a new one, each in a dialog that shows

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { DefaultException } from '@/utils/exception'
 import { stripExt } from '@/utils/path'
 import { courseDescriptionMaxLength, courseTitleMaxLength, courseUnitTitleMaxLength } from '@/apis/course'
-import { projectDisplayNameMaxLength } from '@/apis/project'
+import { parseProjectFullName, projectDisplayNameMaxLength } from '@/apis/project'
 import { extractAIDescription } from '@/models/common'
 import { fromConfig, fromText, type Files } from '@/models/common/file'
 import { courseProjectTypes } from '../kind'
@@ -15,9 +15,10 @@ const thumbnailSchema = z.object({ path: archivePath })
 const guidedContent = z.object({ entrypoint: z.string(), prompt: z.string() })
 const projectAddress = z
   .string()
+  .regex(/^[^/]+\/[^/]+$/)
   .transform((fullName) => {
-    const [owner, name, extra] = fullName.split('/')
-    return { owner, name: extra == null ? name : null }
+    const { owner, project: name } = parseProjectFullName(fullName)
+    return { owner, name }
   })
   .pipe(z.object({ owner: z.string().min(1), name: archiveProjectName }))
 const manifestSchema = z.object({
@@ -31,7 +32,7 @@ const manifestSchema = z.object({
   }),
   courses: z.array(
     z.object({
-      title: z.string().min(1).max(projectDisplayNameMaxLength),
+      title: z.string().min(1),
       thumbnail: thumbnailSchema,
       content: guidedContent.optional(),
       files: archivePath.optional()
@@ -48,7 +49,6 @@ const manifestSchema = z.object({
 export const reader: CourseArchiveReader = {
   manifestFileName,
   extension: 'xbcs.zip',
-  format,
   version,
   async read(manifest, entries, signal) {
     const { courseSeries, courses, units, projects } = manifestSchema.parse(manifest)
@@ -61,10 +61,22 @@ export const reader: CourseArchiveReader = {
       signal?.throwIfAborted()
       let files: Files
       if (kind === 'guided') {
-        const { entrypoint, prompt } = guidedContent.parse(lesson.content)
+        if (lesson.content == null) {
+          throw new DefaultException({
+            en: `Missing Guided lesson content: ${lesson.title}`,
+            zh: `引导式课缺少内容：${lesson.title}`
+          })
+        }
+        const { entrypoint, prompt } = lesson.content
         files = { 'index.json': fromConfig('index.json', { entrypoint }), 'prompt.md': fromText('prompt.md', prompt) }
       } else {
-        const prefix = archivePath.parse(lesson.files) + '/'
+        if (lesson.files == null) {
+          throw new DefaultException({
+            en: `Missing Playground lesson files: ${lesson.title}`,
+            zh: `目标式课缺少文件：${lesson.title}`
+          })
+        }
+        const prefix = lesson.files + '/'
         files = Object.fromEntries(
           entryNames
             .filter((path) => path.startsWith(prefix) && !path.endsWith('/'))
@@ -86,7 +98,7 @@ export const reader: CourseArchiveReader = {
       }
       const metadata = {
         type: courseProjectTypes[kind],
-        displayName: lesson.title,
+        displayName: [...lesson.title.trim()].slice(0, projectDisplayNameMaxLength).join('').trimEnd(),
         thumbnail: archive.file(lesson.thumbnail.path),
         ...(await extractAIDescription(files))
       }

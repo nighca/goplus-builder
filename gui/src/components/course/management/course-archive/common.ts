@@ -21,9 +21,21 @@ export type CourseArchive = {
 export type CourseArchiveReader = {
   manifestFileName: string
   extension: string
-  format: string
   version: number
   read(manifest: unknown, entries: Unzipped, signal?: AbortSignal): Promise<CourseArchive>
+}
+
+export type CourseArchiveForExport = Omit<CourseArchive, 'lessons' | 'projects'> & {
+  lessons: AsyncIterable<ProjectAddress & { project: ProjectSerialized }>
+  /** Sample projects may be discovered while reading lessons, so consume lessons first. */
+  projects: AsyncIterable<ProjectAddress & { project: ProjectSerialized }>
+}
+
+export type CourseArchiveWriter = {
+  write(
+    archive: CourseArchiveForExport,
+    options?: { signal?: AbortSignal; onPack?: () => void }
+  ): Promise<globalThis.File>
 }
 
 export const archivePath = z

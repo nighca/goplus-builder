@@ -1,10 +1,8 @@
 import { isEqual } from 'lodash'
 import { nanoid } from 'nanoid'
-import { ActionException, capture, DefaultException } from '@/utils/exception'
-import { getExtFromMime } from '@/utils/file'
-import { extname } from '@/utils/path'
+import { ActionException, Cancelled, capture, DefaultException } from '@/utils/exception'
 import { ProgressReporter } from '@/utils/progress'
-import { zip, type Zippable } from '@/utils/zip'
+import { unzip } from '@/utils/zip'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { addCourse, deleteCourse, getCourse, listSignedInUserCourses, updateCourse, type Course } from '@/apis/course'
 import {
@@ -22,8 +20,8 @@ import {
 import { createProjectRelease } from '@/apis/project-release'
 import { createAIDescriptionFiles } from '@/models/common'
 import { cloudHelpers, createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud'
-import { xbpHelpers } from '@/models/common/xbp'
 import { GuidedCourseProject } from '@/models/guided-course/project'
+import { PlaygroundCourseProject } from '@/models/playground-course/project'
 import { generateReleaseName, type ProjectSerialized } from '@/models/project'
 import type { CourseWithLessons } from '@/stores/course'
 import { defaultCourseThumbnail } from '@/components/project/common/default-course-thumbnail'
@@ -34,13 +32,18 @@ import {
   editorProjectPrefix,
   exampleKey,
   getGuidedExample,
+  readEntry,
   type CourseArchive,
   type ProjectAddress
 } from './course-archive/common'
-import { extension, format, manifestFileName, version, type Manifest } from './course-archive/v4'
+import { reader as v3 } from './course-archive/v3'
+import { reader as v4, writer as defaultWriter } from './course-archive/v4'
 
 export { getGuidedExample, type CourseArchive } from './course-archive/common'
-export { readCourseFile } from './course-archive'
+
+const readers = [v3, v4]
+const manifestFileNames = [...new Set(readers.map((reader) => reader.manifestFileName))]
+export const courseArchiveExtensions = [...new Set(readers.map((reader) => reader.extension))]
 
 export async function exportCourseFile(
   course: Course,
@@ -48,35 +51,11 @@ export async function exportCourseFile(
 ): Promise<globalThis.File> {
   signal?.throwIfAborted()
   onProgress?.({ step: 'read', done: 0, total: 0, files: null })
-  const entries: Zippable = {}
-  const manifest: Manifest = {
-    format,
-    version,
-    course: {
-      kind: course.kind,
-      title: course.title,
-      description: course.description,
-      order: course.order,
-      thumbnail: null
-    },
-    lessons: [],
-    units: course.units.map((unit) => ({ title: unit.title, lessonCount: unit.lessons.length })),
-    projects: []
-  }
   onProgress?.({ step: 'download', done: 0, total: course.lessons.length, files: null })
-  if (course.thumbnail) {
-    const cover = createFileWithUniversalUrl(course.thumbnail)
-    const path = 'thumbnails/course' + (extname(cover.name) || '.' + (getExtFromMime(cover.type) ?? 'jpg'))
-    entries[path] = new Uint8Array(await cover.arrayBuffer(signal))
-    manifest.course.thumbnail = { path }
-  }
-
+  const thumbnail = course.thumbnail ? createFileWithUniversalUrl(course.thumbnail) : null
   const examples = new Map<string, ProjectAddress>()
   let completed = 0
-  async function writeProject(path: string, project: ProjectSerialized) {
-    const xbp = await xbpHelpers.save(project, signal)
-    entries[path] = new Uint8Array(await xbp.arrayBuffer())
-    signal?.throwIfAborted()
+  function reportDownload() {
     completed++
     onProgress?.({
       step: 'download',
@@ -85,37 +64,50 @@ export async function exportCourseFile(
       files: null
     })
   }
-  for (const [index, fullName] of course.lessons.entries()) {
-    const { owner, project: name } = parseProjectFullName(fullName)
-    signal?.throwIfAborted()
-    const project = await cloudHelpers.load(owner, name, false, signal)
-    checkType(project, courseProjectTypes[course.kind], name)
-    if (course.kind === 'guided') {
-      const lessonProject = new GuidedCourseProject()
-      try {
-        await lessonProject.loadFiles(project.files, signal)
-        addExample(examples, lessonProject.entrypoint)
-      } finally {
-        lessonProject.dispose()
+  async function* loadLessons() {
+    for (const fullName of course.lessons) {
+      const { owner, project: name } = parseProjectFullName(fullName)
+      signal?.throwIfAborted()
+      const project = await cloudHelpers.load(owner, name, false, signal)
+      checkType(project, courseProjectTypes[course.kind], name)
+      if (course.kind === 'guided') {
+        const lessonProject = new GuidedCourseProject()
+        try {
+          await lessonProject.loadFiles(project.files, signal)
+          addExample(examples, lessonProject.entrypoint)
+        } finally {
+          lessonProject.dispose()
+        }
       }
+      yield { owner, name, project }
+      reportDownload()
     }
-    const path = `lessons/${index}.xbp`
-    await writeProject(path, project)
-    manifest.lessons.push({ owner, name, path })
   }
-  for (const address of examples.values()) {
-    const project = await cloudHelpers.load(address.owner, address.name, true, signal)
-    checkType(project, ProjectType.Game, address.owner + '/' + address.name)
-    const path = `projects/${manifest.projects.length}.xbp`
-    await writeProject(path, project)
-    manifest.projects.push({ ...address, path })
+  async function* loadProjects() {
+    for (const address of examples.values()) {
+      signal?.throwIfAborted()
+      const project = await cloudHelpers.load(address.owner, address.name, true, signal)
+      checkType(project, ProjectType.Game, address.owner + '/' + address.name)
+      yield { ...address, project }
+      reportDownload()
+    }
   }
-  entries[manifestFileName] = new TextEncoder().encode(JSON.stringify(manifest))
-  // Each XBP is already compressed.
-  signal?.throwIfAborted()
-  onProgress?.({ step: 'pack', done: 0, total: 0, files: null })
-  const bytes = await zip(entries, { level: 0, signal })
-  return new globalThis.File([bytes], course.title + `.${extension}`, { type: 'application/zip' })
+
+  return defaultWriter.write(
+    {
+      course: {
+        kind: course.kind,
+        title: course.title,
+        description: course.description,
+        order: course.order,
+        thumbnail
+      },
+      units: course.units.map((unit) => ({ title: unit.title, lessonCount: unit.lessons.length })),
+      lessons: loadLessons(),
+      projects: loadProjects()
+    },
+    { signal, onPack: () => onProgress?.({ step: 'pack', done: 0, total: 0, files: null }) }
+  )
 }
 
 export type CourseFileStep = 'read' | 'check' | 'download' | 'pack' | 'upload' | 'commit' | 'cleanup' | 'undo'
@@ -128,9 +120,79 @@ export type CourseFileProgress = {
   files: { done: number; total: number } | null
 }
 
-export type CourseFileTaskOptions = {
+type CourseFileTaskOptions = {
   signal?: AbortSignal
   onProgress?: (progress: CourseFileProgress) => void
+}
+
+/** Reads and checks the archive before anything is written to the destination. */
+export async function readCourseFile(
+  file: globalThis.File,
+  { signal, onProgress }: CourseFileTaskOptions = {}
+): Promise<CourseArchive> {
+  try {
+    signal?.throwIfAborted()
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    signal?.throwIfAborted()
+    const entries = await unzip(bytes, { signal })
+    onProgress?.({ step: 'check', done: 0, total: 0, files: null })
+
+    const manifests = manifestFileNames.filter((name) => Object.hasOwn(entries, name))
+    if (manifests.length > 1) {
+      throw new DefaultException({ en: 'Multiple course manifests', zh: '课程文件包含多份清单' })
+    }
+    const [fileName] = manifests
+    const manifest = fileName == null ? null : JSON.parse(new TextDecoder().decode(readEntry(entries, fileName)))
+    const reader = readers.find(
+      ({ manifestFileName, version }) => manifestFileName === fileName && version === manifest?.version
+    )
+    if (reader == null) {
+      throw new DefaultException({ en: 'Unsupported course file format', zh: '不支持的课程文件格式' })
+    }
+    const archive = await reader.read(manifest, entries, signal)
+    await checkArchive(archive, signal)
+    return archive
+  } catch (cause) {
+    signal?.throwIfAborted()
+    if (cause instanceof DefaultException || cause instanceof Cancelled) throw cause
+    throw new ActionException(cause, { en: 'Invalid course file', zh: '无效的课程文件' })
+  }
+}
+
+async function checkArchive({ course, lessons, units, projects }: CourseArchive, signal?: AbortSignal) {
+  if (units.length > 0 && units.reduce((sum, unit) => sum + unit.lessonCount, 0) !== lessons.length) {
+    throw new DefaultException({
+      en: 'The number of lessons in the units does not match the lesson list',
+      zh: '单元中的课数与课列表不符'
+    })
+  }
+  const expectedExamples = new Map<string, ProjectAddress>()
+  for (const [index, { project }] of lessons.entries()) {
+    signal?.throwIfAborted()
+    checkType(project, courseProjectTypes[course.kind], project.metadata.displayName || `#${index + 1}`)
+    const model = course.kind === 'guided' ? new GuidedCourseProject() : new PlaygroundCourseProject()
+    try {
+      // Validate through the editor model while keeping all original project files.
+      await model.load(project, signal)
+      if (model instanceof GuidedCourseProject) addExample(expectedExamples, model.entrypoint)
+    } finally {
+      model.dispose()
+    }
+  }
+  for (const { owner, name, project } of projects) {
+    if (!expectedExamples.delete(exampleKey({ owner, name }))) {
+      throw new DefaultException({
+        en: `Unexpected sample project ${owner}/${name}`,
+        zh: `课程未引用此示例项目，或清单中重复列出了它：${owner}/${name}`
+      })
+    }
+    checkType(project, ProjectType.Game, `${owner}/${name}`)
+  }
+  if (expectedExamples.size > 0) {
+    const missing = [...expectedExamples.values()].map(({ owner, name }) => owner + '/' + name).join(', ')
+    throw new DefaultException({ en: `Missing sample projects: ${missing}`, zh: `缺少示例项目：${missing}` })
+  }
+  signal?.throwIfAborted()
 }
 
 function apiError(error: unknown, code: ApiExceptionCode) {
