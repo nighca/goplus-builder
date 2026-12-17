@@ -61,7 +61,7 @@ function setup() {
   }
 }
 
-describe('the course auto-save indicator', () => {
+describe('the lesson project auto-save indicator', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
