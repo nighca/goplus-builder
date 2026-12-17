@@ -55,12 +55,12 @@ vi.mock('@/stores/user', async (importOriginal) => {
   }
 })
 
-/** A Course Editor path, e.g. `('project', 'stage')`. */
-function coursePath(...segments: string[]) {
-  return [getProjectEditorRoute('curator', 'first-course'), ...segments.map(encodeURIComponent)].join('/')
+/** A Lesson Editor path, e.g. `('project', 'stage')`. */
+function lessonPath(...segments: string[]) {
+  return [getProjectEditorRoute('curator', 'first-lesson'), ...segments.map(encodeURIComponent)].join('/')
 }
 
-/** A learner project with no owner, as a course embeds it: two sprites and a stage. */
+/** A learner project with no owner, as a lesson embeds it: two sprites and a stage. */
 function makeProject() {
   const project = new GameProject()
   for (const name of ['Lita', 'Bird']) {
@@ -81,8 +81,8 @@ async function mountInLessonEditor(at: string) {
   await router.isReady()
   const project = makeProject()
   const history = new History(project)
-  // The Playground Course Editor opens the project while the route's path is inside its root.
-  const CourseProjectEditorStandIn = defineComponent({
+  // The Playground Lesson Editor opens the project while the route's path is inside its root.
+  const LessonProjectEditorStandIn = defineComponent({
     setup() {
       const inEditorRouter = useScopedRouterWithPathParam('inEditorPath')
       const projectRouter = makeChildScopedRouter(inEditorRouter, ['project'])
@@ -97,7 +97,7 @@ async function mountInLessonEditor(at: string) {
     }
   })
   const wrapper = mount(UIModalProvider, {
-    slots: { default: () => h(CourseProjectEditorStandIn) },
+    slots: { default: () => h(LessonProjectEditorStandIn) },
     global: {
       plugins: [createI18n({ lang: 'en' }), router],
       directives: { radar: {} },
@@ -122,12 +122,12 @@ describe('SpxProjectEditorHost with a real editor state', () => {
 
   it('opens a new author editor at its default selection', async () => {
     const syncWithRouter = vi.spyOn(EditorState.prototype, 'syncWithRouter')
-    const { wrapper, router, state } = await mountInLessonEditor(coursePath('program'))
+    const { wrapper, router, state } = await mountInLessonEditor(lessonPath('program'))
     const editor = syncWithRouter.mock.contexts[0] as EditorState
     expect(state.value).toBeNull()
-    expect(router.currentRoute.value.path).toBe(coursePath('program'))
-    await go(router, coursePath('project'))
-    expect(router.currentRoute.value.path).toBe(coursePath('project', 'sprites', 'Lita', 'code'))
+    expect(router.currentRoute.value.path).toBe(lessonPath('program'))
+    await go(router, lessonPath('project'))
+    expect(router.currentRoute.value.path).toBe(lessonPath('project', 'sprites', 'Lita', 'code'))
     expect(state.value).toBe(editor)
     expect(state.value?.selectedEditMode).toBe(EditMode.Default)
     wrapper.unmount()
@@ -135,41 +135,41 @@ describe('SpxProjectEditorHost with a real editor state', () => {
   })
 
   it('uses explicit history paths after another view is opened', async () => {
-    const { wrapper, router, state } = await mountInLessonEditor(coursePath('project', 'sprites', 'Lita', 'code'))
-    await go(router, coursePath('project', 'stage', 'code'))
-    await go(router, coursePath('program'))
+    const { wrapper, router, state } = await mountInLessonEditor(lessonPath('project', 'sprites', 'Lita', 'code'))
+    await go(router, lessonPath('project', 'stage', 'code'))
+    await go(router, lessonPath('program'))
     router.back()
     await flushPromises()
     expect(state.value?.selected.type).toBe('stage')
     router.back()
     await flushPromises()
-    expect(router.currentRoute.value.path).toBe(coursePath('project', 'sprites', 'Lita', 'code'))
+    expect(router.currentRoute.value.path).toBe(lessonPath('project', 'sprites', 'Lita', 'code'))
     expect(state.value?.selected.type).toBe('sprite')
     wrapper.unmount()
   })
 
   it('keeps project selection while a learner preview navigates', async () => {
-    const { wrapper, router, state } = await mountInLessonEditor(coursePath('project', 'stage', 'code'))
+    const { wrapper, router, state } = await mountInLessonEditor(lessonPath('project', 'stage', 'code'))
     const editor = state.value
-    await go(router, '/editor/curator/first-course/preview/sprites/Bird/code')
+    await go(router, '/editor/curator/first-lesson/preview/sprites/Bird/code')
     expect(state.value).toBeNull()
     expect(editor?.selected.type).toBe('stage')
-    await go(router, '/editor/curator/first-course/preview/map/sprites/Lita/code')
-    await go(router, coursePath('project'))
-    expect(router.currentRoute.value.path).toBe(coursePath('project', 'stage', 'code'))
+    await go(router, '/editor/curator/first-lesson/preview/map/sprites/Lita/code')
+    await go(router, lessonPath('project'))
+    expect(router.currentRoute.value.path).toBe(lessonPath('project', 'stage', 'code'))
     expect(state.value).toBe(editor)
     wrapper.unmount()
   })
 
   it('comes back to the stage it was left on, not to the first sprite', async () => {
-    const { wrapper, router, state } = await mountInLessonEditor(coursePath('project', 'sprites', 'Lita', 'code'))
-    await go(router, coursePath('project', 'stage'))
+    const { wrapper, router, state } = await mountInLessonEditor(lessonPath('project', 'sprites', 'Lita', 'code'))
+    await go(router, lessonPath('project', 'stage'))
     const left = router.currentRoute.value.fullPath
     expect(state.value?.selected.type).toBe('stage')
 
-    await go(router, coursePath('program'))
+    await go(router, lessonPath('program'))
     // The activity bar's project button addresses the project itself, with no path of its own.
-    await go(router, coursePath('project'))
+    await go(router, lessonPath('project'))
 
     expect(router.currentRoute.value.fullPath).toBe(left)
     expect(state.value?.selected.type).toBe('stage')
@@ -177,13 +177,13 @@ describe('SpxProjectEditorHost with a real editor state', () => {
   })
 
   it('comes back to the map it was left on', async () => {
-    const { wrapper, router, state } = await mountInLessonEditor(coursePath('project', 'sprites', 'Lita', 'code'))
-    await go(router, coursePath('project', 'map', 'sprites', 'Bird'))
+    const { wrapper, router, state } = await mountInLessonEditor(lessonPath('project', 'sprites', 'Lita', 'code'))
+    await go(router, lessonPath('project', 'map', 'sprites', 'Bird'))
     const left = router.currentRoute.value.fullPath
     expect(state.value?.selectedEditMode).toBe('map')
 
-    await go(router, coursePath('program'))
-    await go(router, coursePath('project'))
+    await go(router, lessonPath('program'))
+    await go(router, lessonPath('project'))
 
     expect(router.currentRoute.value.fullPath).toBe(left)
     expect(state.value?.selectedEditMode).toBe('map')
@@ -191,11 +191,11 @@ describe('SpxProjectEditorHost with a real editor state', () => {
   })
 
   it('stays where it is when the project button is clicked while the project is already open', async () => {
-    const { wrapper, router, state } = await mountInLessonEditor(coursePath('project', 'sprites', 'Lita', 'code'))
-    await go(router, coursePath('project', 'stage'))
+    const { wrapper, router, state } = await mountInLessonEditor(lessonPath('project', 'sprites', 'Lita', 'code'))
+    await go(router, lessonPath('project', 'stage'))
     const at = router.currentRoute.value.fullPath
 
-    await go(router, coursePath('project'))
+    await go(router, lessonPath('project'))
 
     expect(router.currentRoute.value.fullPath).toBe(at)
     expect(state.value?.selected.type).toBe('stage')

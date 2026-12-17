@@ -13,11 +13,11 @@ beforeEach(() => {
   responsive.large = ref(false)
 })
 
-function makeCourse(id: string, displayName: string) {
+function makeLesson(id: string, displayName: string) {
   return { ...makeProject('project-' + id), id, displayName, type: ProjectType.GuidedLesson }
 }
 
-function mockLessonProjects(lessons: ReturnType<typeof makeCourse>[]) {
+function mockLessonProjects(lessons: ReturnType<typeof makeLesson>[]) {
   vi.mocked(courseApis.listAllCourseLessons).mockResolvedValue(lessons)
   return lessons.map(({ owner, name }) => owner + '/' + name)
 }
@@ -29,7 +29,7 @@ describe('course', () => {
     const course = await courseApis.getCourse('space')
     vi.mocked(courseApis.getCourse).mockResolvedValue({
       ...course,
-      lessons: mockLessonProjects([makeCourse('first-flight', 'First flight'), makeCourse('landing', 'Landing')]),
+      lessons: mockLessonProjects([makeLesson('first-flight', 'First flight'), makeLesson('landing', 'Landing')]),
       units: [
         { id: 'basics', title: 'Basics', lessons: ['alice/project-first-flight'] },
         { id: 'arrival', title: 'Arrival', lessons: ['alice/project-landing'] }
@@ -44,7 +44,7 @@ describe('course', () => {
     expect(courseApis.getCourse).toHaveBeenCalledWith('space', expect.any(AbortSignal))
   })
 
-  it('locates a course after course data loads, then lets the learner change units', async () => {
+  it('locates a lesson after course data loads, then lets the learner change units', async () => {
     const original = await courseApis.getCourse('space')
     let finish!: (course: typeof original) => void
     vi.mocked(courseApis.getCourse).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
@@ -52,7 +52,7 @@ describe('course', () => {
     expect(router.currentRoute.value.hash).toBe('#lesson-alice/project-landing')
     finish({
       ...original,
-      lessons: mockLessonProjects([makeCourse('first-flight', 'First flight'), makeCourse('landing', 'Landing')]),
+      lessons: mockLessonProjects([makeLesson('first-flight', 'First flight'), makeLesson('landing', 'Landing')]),
       units: [
         { id: 'basics', title: 'Basics', lessons: ['alice/project-first-flight'] },
         { id: 'arrival', title: 'Arrival', lessons: ['alice/project-landing'] }
@@ -65,8 +65,8 @@ describe('course', () => {
     expect(router.currentRoute.value.query.unit).toBe('1')
   })
 
-  it('locates an ungrouped course on its page and consumes the hash', async () => {
-    const lessons = Array.from({ length: 21 }, (_, i) => makeCourse(String(i), 'Lesson ' + i))
+  it('locates an ungrouped lesson on its page and consumes the hash', async () => {
+    const lessons = Array.from({ length: 21 }, (_, i) => makeLesson(String(i), 'Lesson ' + i))
     const course = await courseApis.getCourse('space')
     vi.mocked(courseApis.getCourse).mockResolvedValue({
       ...course,
@@ -81,7 +81,7 @@ describe('course', () => {
     expect(router.currentRoute.value.query.p).toBe('1')
   })
 
-  it('shows the default list when the linked course is no longer in the course', async () => {
+  it('shows the default list when the linked lesson is no longer in the course', async () => {
     const { wrapper, router } = await mountPages('/tutorials/courses/space#lesson-alice/project-deleted')
     await vi.waitFor(() => expect(router.currentRoute.value.hash).toBe(''))
     await vi.waitFor(() => expect(wrapper.text()).toContain('First flight'))
@@ -93,7 +93,7 @@ describe('course', () => {
     vi.mocked(courseApis.getCourse).mockResolvedValue({
       ...original,
       title: 'Course A',
-      lessons: mockLessonProjects([makeCourse('a', 'Lesson A')])
+      lessons: mockLessonProjects([makeLesson('a', 'Lesson A')])
     })
     const { wrapper, router } = await mountPages('/tutorials/courses/space')
     await vi.waitFor(() =>
@@ -119,7 +119,7 @@ describe('course', () => {
       ...original,
       id: 'B',
       title: 'Course B',
-      lessons: mockLessonProjects([makeCourse('b', 'Lesson B')])
+      lessons: mockLessonProjects([makeLesson('b', 'Lesson B')])
     })
     await wrapper
       .findAll('button')
@@ -139,7 +139,7 @@ describe('course', () => {
   })
 
   it('keeps lessons visible when a wider layout makes the requested page out of range', async () => {
-    const lessons = Array.from({ length: 9 }, (_, i) => makeCourse(String(i), 'Lesson ' + i))
+    const lessons = Array.from({ length: 9 }, (_, i) => makeLesson(String(i), 'Lesson ' + i))
     const course = await courseApis.getCourse('space')
     vi.mocked(courseApis.getCourse)
       .mockResolvedValue({ ...course, lessons: mockLessonProjects(lessons) })
@@ -158,7 +158,7 @@ describe('course', () => {
   })
 
   it('paginates the complete list locally and reuses it when switching pages', async () => {
-    const lessons = Array.from({ length: 21 }, (_, i) => makeCourse(String(i), 'Lesson ' + i))
+    const lessons = Array.from({ length: 21 }, (_, i) => makeLesson(String(i), 'Lesson ' + i))
     const course = await courseApis.getCourse('space')
     vi.mocked(courseApis.getCourse)
       .mockResolvedValue({ ...course, lessons: mockLessonProjects(lessons) })

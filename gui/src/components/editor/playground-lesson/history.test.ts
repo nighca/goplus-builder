@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { fromConfig, fromText, type Files } from '@/models/common/file'
-import { mainCourseFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
+import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { History } from '@/components/editor/common/history'
 
 const root = 'project'
@@ -13,14 +13,14 @@ function makeFiles(): Files {
       inEditorPath: '',
       copilotContext: ''
     }),
-    [mainCourseFilePath]: fromText(mainCourseFilePath, 'onStart => {}'),
+    [mainLessonFilePath]: fromText(mainLessonFilePath, 'onStart => {}'),
     'project/assets/index.json': fromConfig('index.json', {}),
     'assets/videos/step-to/index.json': fromConfig('index.json', { path: 'step-to.mp4', builder_id: 'video-id' }),
     'assets/videos/step-to/step-to.mp4': fromText('step-to.mp4', 'video')
   }
 }
 
-describe('Playground course history', () => {
+describe('Playground lesson history', () => {
   it('keeps the learner editor when undoing and redoing an embedded game edit', async () => {
     const project = new PlaygroundLessonProject()
     await project.loadFiles(makeFiles())

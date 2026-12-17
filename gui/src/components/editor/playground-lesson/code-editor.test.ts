@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fromConfig, fromText, toText } from '@/models/common/file'
-import { mainCourseFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
+import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { CodeChangeKind, CompletionProvider, DocumentBase, getTextDocumentId } from '@/components/xgo-code-editor'
 import { XGoLSPClient } from '@/components/xgo-code-editor/lsp/xgo-lsp-client'
 import type { MainMessage, WorkerMessage } from '@/components/xgo-code-editor/lsp/worker'
@@ -15,7 +15,7 @@ async function setup() {
       inEditorPath: '',
       copilotContext: ''
     }),
-    [mainCourseFilePath]: fromText(mainCourseFilePath, 'onStart => {}')
+    [mainLessonFilePath]: fromText(mainLessonFilePath, 'onStart => {}')
   })
   const history = new History(project)
   const adapter = new TutorialCodeEditorProject(project, history)
@@ -25,13 +25,13 @@ async function setup() {
 describe('Tutorial code editor', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('exports current unsaved code and participates in course undo and redo', async () => {
+  it('exports current unsaved code and participates in lesson undo and redo', async () => {
     const { project, history, adapter } = await setup()
     expect(adapter.exportFiles()).toBe(adapter.exportFiles())
-    const owner = adapter.getCodeOwner(mainCourseFilePath)!
+    const owner = adapter.getCodeOwner(mainLessonFilePath)!
     owner.setCode('onStart => { showMessage "hello" }', CodeChangeKind.User)
     await project.mutex.runExclusive(() => {})
-    expect(await toText(adapter.exportFiles()[mainCourseFilePath]!)).toContain('hello')
+    expect(await toText(adapter.exportFiles()[mainLessonFilePath]!)).toContain('hello')
     await history.undo()
     expect(owner.getCode()).toBe('onStart => {}')
     await history.redo()
@@ -62,15 +62,15 @@ describe('Tutorial code editor', () => {
     vi.stubGlobal('Worker', LanguageWorker)
     const client = new XGoLSPClient(adapter)
     client.init()
-    project.setCourseCode('onStart => { showMessage "current" }')
+    project.setLessonCode('onStart => { showMessage "current" }')
     await client.textDocumentHover(
       {},
-      { textDocument: getTextDocumentId(mainCourseFilePath), position: { line: 0, character: 15 } }
+      { textDocument: getTextDocumentId(mainLessonFilePath), position: { line: 0, character: 15 } }
     )
     const hoverIndex = sent.findIndex((m) => m.type === 'lsp' && m.message.method === 'textDocument/hover')
     expect(hoverIndex).toBeGreaterThan(-1)
     const fileMessages = sent.slice(0, hoverIndex).filter((m) => m.type === 'files')
-    expect(new TextDecoder().decode(fileMessages.at(-1)!.files[mainCourseFilePath]!.content)).toContain('current')
+    expect(new TextDecoder().decode(fileMessages.at(-1)!.files[mainLessonFilePath]!.content)).toContain('current')
     client.dispose()
     expect(terminate).toHaveBeenCalledOnce()
     project.dispose()
@@ -84,12 +84,12 @@ describe('Tutorial code editor', () => {
       items: [
         {
           label: 'showMessage',
-          data: { definition: { package: 'github.com/goplus/builder/tools/tutorial', name: 'Course.showMessage' } },
+          data: { definition: { package: 'github.com/goplus/builder/tools/tutorial', name: 'Lesson.showMessage' } },
           documentation: 'Show a message'
         },
         {
           label: 'undocumentedAPI',
-          data: { definition: { package: 'github.com/goplus/builder/tools/tutorial', name: 'Course.undocumentedAPI' } }
+          data: { definition: { package: 'github.com/goplus/builder/tools/tutorial', name: 'Lesson.undocumentedAPI' } }
         }
       ],
       documentationResolver: null
@@ -97,7 +97,7 @@ describe('Tutorial code editor', () => {
     const provider = new CompletionProvider(client, new DocumentBase())
     const result = await provider.provideCompletion(
       {
-        textDocument: { id: getTextDocumentId(mainCourseFilePath), getLineContent: () => '' } as any,
+        textDocument: { id: getTextDocumentId(mainLessonFilePath), getLineContent: () => '' } as any,
         signal: new AbortController().signal
       },
       { line: 1, column: 1 }

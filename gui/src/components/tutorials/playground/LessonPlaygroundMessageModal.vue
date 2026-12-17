@@ -40,8 +40,8 @@ async function advance() {
     :mask-closable="false"
     :close-on-esc="false"
     :radar="{
-      name: kind === 'prelude' ? 'course-prelude' : 'course-message',
-      desc: kind === 'prelude' ? 'Course opening task guide' : 'Message from the Course author'
+      name: kind === 'prelude' ? 'lesson-prelude' : 'lesson-message',
+      desc: kind === 'prelude' ? 'Lesson opening task guide' : 'Message from the Lesson author'
     }"
   >
     <div ref="scrollContainer" class="max-h-[calc(100vh-32px)] overflow-y-auto p-6">
@@ -52,7 +52,7 @@ async function advance() {
         <LessonMarkdown class="text-base/6! text-grey-900" :value="contents[pageIndex]" />
       </div>
       <UIButton
-        v-radar="{ name: 'course-continue', desc: 'Dismiss the message and continue the Course' }"
+        v-radar="{ name: 'lesson-continue', desc: 'Dismiss the message and continue the Lesson' }"
         class="mt-6 w-full!"
         size="large"
         @click="advance"

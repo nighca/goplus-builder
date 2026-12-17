@@ -64,7 +64,7 @@ describe('planCourseOrder', () => {
     expect(all.map((s) => s.order)).toEqual([1, 2])
   })
 
-  it('refuses course that are not among all course', () => {
+  it('rejects courses missing from the full list', () => {
     const all = [makeCourse('a', 1)]
 
     expect(() => planCourseOrder(all, [makeCourse('x', 1)])).toThrow()
@@ -76,7 +76,7 @@ describe('getNextCourseOrder', () => {
     expect(getNextCourseOrder([makeCourse('a', 3), makeCourse('b', 7), makeCourse('c', -1)])).toBe(8)
   })
 
-  it('is 1 without course', () => {
+  it('is 1 when there are no courses', () => {
     expect(getNextCourseOrder([])).toBe(1)
   })
 })

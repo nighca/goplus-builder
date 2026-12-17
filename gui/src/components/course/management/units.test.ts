@@ -35,16 +35,16 @@ describe('unit list', () => {
     ])
   })
 
-  it('moves a course within its unit', () => {
+  it('moves a lesson within its unit', () => {
     expect(brief(moveLessonInUnitList(units, 2, 1))).toEqual(['Unit 1: b a', 'Unit 2: c', 'Unit 3:'])
   })
 
-  it('moves a course into the unit whose header it is dropped after, empty ones included', () => {
+  it('moves a lesson into the unit whose header it is dropped after, empty ones included', () => {
     expect(brief(moveLessonInUnitList(units, 1, 4))).toEqual(['Unit 1: b', 'Unit 2: c a', 'Unit 3:'])
     expect(brief(moveLessonInUnitList(units, 4, 5))).toEqual(['Unit 1: a b', 'Unit 2:', 'Unit 3: c'])
   })
 
-  it('puts a course dropped before every header into the first unit', () => {
+  it('puts a lesson dropped before every header into the first unit', () => {
     expect(brief(moveLessonInUnitList(units, 4, 0))).toEqual(['Unit 1: c a b', 'Unit 2:', 'Unit 3:'])
   })
 
@@ -60,11 +60,11 @@ describe('unit list', () => {
 })
 
 describe('unit edits', () => {
-  it('moves a course to the end of another unit', () => {
+  it('moves a lesson to the end of another unit', () => {
     expect(brief(moveLessonToUnit(units, 'a', 1))).toEqual(['Unit 1: b', 'Unit 2: c a', 'Unit 3:'])
   })
 
-  it('splits a unit at a course into a new unit right after it', () => {
+  it('splits a unit at a lesson into a new unit right after it', () => {
     const split = splitUnitAt(units, 'b', 'Unit 1b')
     expect(brief(split)).toEqual(['Unit 1: a', 'Unit 1b: b', 'Unit 2: c', 'Unit 3:'])
     expect(split[1].id).not.toBe('')

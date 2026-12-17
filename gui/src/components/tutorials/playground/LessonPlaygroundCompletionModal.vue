@@ -37,7 +37,7 @@ const emit = defineEmits<{
     class="w-111!"
     :mask-closable="false"
     :close-on-esc="false"
-    :radar="{ name: 'course-completion', desc: 'Lesson completion and next lesson actions' }"
+    :radar="{ name: 'lesson-completion', desc: 'Lesson completion and next lesson actions' }"
   >
     <div class="max-h-[calc(100vh-32px)] overflow-y-auto p-6">
       <div class="flex flex-col items-center text-center">
@@ -57,7 +57,7 @@ const emit = defineEmits<{
         <div class="mt-6 w-full flex flex-col gap-3">
           <UIButton
             v-if="hasNextLesson"
-            v-radar="{ name: 'course-next', desc: 'Start the next lesson' }"
+            v-radar="{ name: 'lesson-next', desc: 'Start the next lesson' }"
             size="large"
             class="w-full!"
             @click="emit('resolved', 'next')"
@@ -65,7 +65,7 @@ const emit = defineEmits<{
             {{ $t({ en: 'Start next lesson', zh: '开始下一课' }) }}
           </UIButton>
           <UIButton
-            v-radar="{ name: 'course-retry', desc: 'Restart the current lesson' }"
+            v-radar="{ name: 'lesson-retry', desc: 'Restart the current lesson' }"
             type="white"
             size="large"
             class="w-full!"
@@ -74,7 +74,7 @@ const emit = defineEmits<{
             {{ $t({ en: 'Try again', zh: '再试一次' }) }}
           </UIButton>
           <UIButton
-            v-radar="{ name: 'course-exit', desc: exitLabel.en }"
+            v-radar="{ name: 'lesson-exit', desc: exitLabel.en }"
             type="white"
             size="large"
             class="w-full!"

@@ -1,11 +1,11 @@
-# Example Tutorial Course: run groups
+# Example Tutorial Lesson: run groups
 
-This directory is a second Playground Course, built around the run groups of the Tutorial Class Framework. The lesson is the one in [`example-tutorial-course`](../example-tutorial-course/), walk Lita to Mushroom with `stepTo`, and the embedded project is the same; what differs is `main_course.gox`, which judges from three triggers and shows hints, so that overlapping runs actually happen.
+This directory is a second Playground Lesson, built around the run groups of the Tutorial Class Framework. The lesson is the one in [`example-tutorial-course`](../example-tutorial-course/), walk Lita to Mushroom with `stepTo`, and the embedded project is the same; what differs is `main_lesson.gox`, which judges from three triggers and shows hints, so that overlapping runs actually happen.
 
 ```text
 example-tutorial-course-run-groups/
 ├── index.json
-├── main_course.gox
+├── main_lesson.gox
 └── project/            (identical to example-tutorial-course/project/)
 ```
 
@@ -24,4 +24,4 @@ Every callback is a plain registration; the group only enters where the work tha
 
 ## Trying it
 
-`TestExampleCoursesBuild` in `tools/xgoexec-bundle` compiles this program through the real classfile pipeline. The unit tests in `tools/tutorial` cover cancellation while a judgement is still pending.
+`TestExampleLessonsBuild` in `tools/xgoexec-bundle` compiles this program through the real classfile pipeline. The unit tests in `tools/tutorial` cover cancellation while a judgement is still pending.

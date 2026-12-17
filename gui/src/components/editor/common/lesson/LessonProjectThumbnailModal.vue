@@ -29,7 +29,7 @@ function cancel() {
 
 <template>
   <UIFormModal
-    :radar="{ name: 'course-cover-modal', desc: 'Change the course cover' }"
+    :radar="{ name: 'lesson-cover-modal', desc: 'Change the lesson cover' }"
     :title="$t({ en: 'Change cover', zh: '更换封面' })"
     :visible="visible"
     class="w-120"

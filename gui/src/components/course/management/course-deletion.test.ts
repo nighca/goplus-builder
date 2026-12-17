@@ -33,7 +33,7 @@ describe('deleteCourseWithLessons', () => {
     expect(deleteCourse.mock.invocationCallOrder[0]).toBeGreaterThan(Math.max(...deleteLesson.mock.invocationCallOrder))
   })
 
-  it('keeps the course when a course could not be deleted, so that no course is left in no course', async () => {
+  it('keeps the course if any lesson fails to delete', async () => {
     deleteLesson.mockImplementation(async (_owner, name) => {
       if (name === 'two') throw new Error('network')
     })

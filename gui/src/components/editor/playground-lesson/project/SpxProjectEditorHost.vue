@@ -14,8 +14,8 @@ const noopLocalCache: ILocalCache = {
 
 <script setup lang="ts">
 /**
- * Hosts the Project Editor for the learner project embedded in a course. It owns the project's `EditorState`, which
- * outlives the editor UI and retains its local path while another course view is active.
+ * Hosts the Project Editor for the learner project embedded in a lesson. It owns the project's `EditorState`, which
+ * outlives the editor UI and retains its local path while another lesson view is active.
  */
 import { computed, nextTick, queuePostFlushCb, shallowRef, useTemplateRef, watch } from 'vue'
 import { composeQuery, followQuery, useQueryV2 } from '@/utils/query'

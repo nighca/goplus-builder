@@ -1,24 +1,24 @@
 <script setup lang="ts">
 import { UICard, UIIcon, UITooltip } from '@/components/ui'
-import { courseViews, getViewIcon, getViewLabel, type CourseView } from './course-views'
+import { lessonViews, getViewIcon, getViewLabel, type LessonView } from './lesson-views'
 
 defineProps<{
   /** The view on screen. */
-  open: CourseView
+  open: LessonView
 }>()
 
 const emit = defineEmits<{
-  select: [view: CourseView]
+  select: [view: LessonView]
 }>()
 </script>
 
 <template>
   <UICard class="w-14 flex-none rounded-l-none">
     <nav
-      v-radar="{ name: 'course-activity-bar', desc: 'Buttons that switch between the parts of the course' }"
+      v-radar="{ name: 'lesson-activity-bar', desc: 'Buttons that switch between the parts of the lesson' }"
       class="flex h-full flex-col py-2"
     >
-      <UITooltip v-for="view in courseViews" :key="view" placement="right">
+      <UITooltip v-for="view in lessonViews" :key="view" placement="right">
         <template #trigger>
           <button
             v-radar="{

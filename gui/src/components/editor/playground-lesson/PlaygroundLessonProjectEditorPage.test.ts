@@ -30,7 +30,7 @@ vi.mock('../common/editing', async (importOriginal) => ({
   useCreateEditing
 }))
 vi.mock('../common/editor-page-navigation', () => ({ useEditorPageNavigationGuard: vi.fn() }))
-vi.mock('../common/course/lesson-editing', () => ({ useInvalidateCourseLessons: vi.fn() }))
+vi.mock('../common/lesson/lesson-editing', () => ({ useInvalidateCourseLessons: vi.fn() }))
 vi.mock('@/stores/course', async (original) => ({
   ...(await original<typeof import('@/stores/course')>()),
   useCourse
@@ -39,7 +39,7 @@ vi.mock('@/stores/course', async (original) => ({
 vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ username: 'alice' }) }))
 
 vi.mock('./code-editor', () => ({
-  useCourseCodeEditor: () => ({ data: ref(null), isLoading: ref(false), error: ref(null) })
+  useLessonCodeEditor: () => ({ data: ref(null), isLoading: ref(false), error: ref(null) })
 }))
 
 vi.mock('@/components/ui', async (original) => ({
@@ -56,7 +56,7 @@ async function makeProject(id: string) {
 }
 
 function makeCourse(): Course {
-  const courseProjects = ['first', 'second'].map((name) => ({
+  const lessonProjects = ['first', 'second'].map((name) => ({
     ...makeProjectData(name),
     type: ProjectType.PlaygroundLesson
   }))
@@ -68,8 +68,8 @@ function makeCourse(): Course {
     description: '',
     thumbnail: '',
     order: 1,
-    lessons: courseProjects.map(({ owner, name }) => owner + '/' + name),
-    units: courseProjects.map((item) => ({
+    lessons: lessonProjects.map(({ owner, name }) => owner + '/' + name),
+    units: lessonProjects.map((item) => ({
       id: 'unit-' + item.id,
       title: item.displayName,
       lessons: [item.owner + '/' + item.name]
@@ -136,9 +136,9 @@ async function mountPreview(
         plugins: [router, createI18n({ lang: 'en' })],
         directives: { radar: {} },
         stubs: {
-          CourseProjectEditorNavbar: true,
-          CourseProjectActivityBar: true,
-          CourseProjectConfigDoc: true,
+          LessonProjectEditorNavbar: true,
+          LessonProjectActivityBar: true,
+          LessonProjectConfigDoc: true,
           SpxProjectEditorHost: true,
           UIDetailedLoading: true,
           LessonPlayground: {
@@ -273,14 +273,14 @@ describe('PlaygroundLessonProjectEditorPage preview', () => {
   it('runs an isolated copy of the current program and embedded game and discards practice edits on retry', async () => {
     const author = await makeProject('lesson')
     author.setConfig({ inEditorPath: 'stage' })
-    author.setCourseCode('showMessage "Unsaved instructions"')
+    author.setLessonCode('showMessage "Unsaved instructions"')
     author.project.stage.setCode('println "Draft"')
     const { playground, router, previewPath } = await mountPreview(author)
     const preview = playground().props('projectQueryRet')
     const snapshot = preview.data.value!
     expect(router.currentRoute.value.path).toBe(previewPath + '/stage')
     expect(snapshot).toBeInstanceOf(PlaygroundLessonProject)
-    expect(snapshot.courseCode).toBe(author.courseCode)
+    expect(snapshot.lessonCode).toBe(author.lessonCode)
     expect(snapshot.project.stage.code).toBe('println "Draft"')
     snapshot.project.stage.setCode('println "Practice"')
     expect(author.project.stage.code).toBe('println "Draft"')
@@ -293,8 +293,8 @@ describe('PlaygroundLessonProjectEditorPage preview', () => {
   it('previews the neighboring unit from its working project and returns to the original draft', async () => {
     const author = await makeProject('first')
     const second = await makeProject('second')
-    author.setCourseCode('showMessage "In-memory draft"')
-    second.setCourseCode('showMessage "Saved working project"')
+    author.setLessonCode('showMessage "In-memory draft"')
+    second.setLessonCode('showMessage "Saved working project"')
     second.setConfig({ inEditorPath: 'stage' })
     const load = vi
       .spyOn(cloudHelpers, 'load')
@@ -309,11 +309,11 @@ describe('PlaygroundLessonProjectEditorPage preview', () => {
     expect(load).toHaveBeenCalledWith('alice', 'second', expect.any(Function), expect.any(AbortSignal))
     const preferPublished = load.mock.calls[0][2]
     expect(typeof preferPublished === 'function' && preferPublished(makeProjectData('second'))).toBe(false)
-    expect(preview.data.value!.courseCode).toBe(second.courseCode)
+    expect(preview.data.value!.lessonCode).toBe(second.lessonCode)
     expect(router.currentRoute.value.path).toBe(previewPath + '/stage')
     expect(initial.isDisposed).toBe(true)
     await click('Previous lesson')
-    expect(preview.data.value!.courseCode).toBe(author.courseCode)
+    expect(preview.data.value!.lessonCode).toBe(author.lessonCode)
     expect(preview.data.value!.project.stage.code).toBe(author.project.stage.code)
     expect(router.currentRoute.value.path).toBe(previewPath)
     expect(load).toHaveBeenCalledTimes(1)
@@ -339,7 +339,7 @@ describe('PlaygroundLessonProjectEditorPage preview', () => {
       })
     }
 
-    // The walk moves on to the next course...
+    // The walk moves on to the next lesson...
     watchDisposal()
     await click('Next lesson')
     expect(stillRunning).toEqual([false])
@@ -358,14 +358,14 @@ describe('PlaygroundLessonProjectEditorPage preview', () => {
 })
 
 describe('PlaygroundLessonProjectEditorPage preview, entered again', () => {
-  it('keeps the running preview when a course it walked away from fails to load later', async () => {
+  it('keeps the running preview when a lesson it walked away from fails to load later', async () => {
     const first = await makeProject('first')
     const abandoned = deferred<Awaited<ReturnType<typeof cloudHelpers.load>>>()
     const load = vi.spyOn(cloudHelpers, 'load').mockReturnValueOnce(abandoned.promise)
     onTestFinished(() => load.mockRestore())
     const { wrapper, playground, router, previewPath, click } = await mountPreview(first, makeCourse())
 
-    // Walking on to the next course starts loading it; the author goes back to the editor meanwhile, and in again.
+    // Walking on to the next lesson starts loading it; the author goes back to the editor meanwhile, and in again.
     await click('Next lesson')
     await click('Back to editor')
     await router.push(previewPath)

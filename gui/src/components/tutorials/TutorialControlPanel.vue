@@ -81,7 +81,7 @@ async function confirmLessonAction(
 function resetEditorDirtyBeforeLeaving() {
   if (tutorial.currentLesson?.kind !== 'guided') return
   const editing = editorCtxRef.value?.state.editing
-  // Edits to an effect-free project opened for a Guided Course are part of its learning state.
+  // Edits to an effect-free project opened for a Guided lesson are part of its learning state.
   // Once the learner confirms discarding that state, reset dirty to skip the editor's route-leave confirmation.
   if (editing?.mode === EditingMode.EffectFree) editing.resetDirty()
 }
@@ -125,7 +125,7 @@ const { fn: handleSelectLesson } = useMessageHandle(
     if (stringifyProjectFullName(lesson.owner, lesson.name) === activeLessonFullName.value) return
     if (props.editingLesson != null) {
       dropdown?.setVisible(false)
-      // The Course Editor route guard handles unsaved work before changing the editing session.
+      // The Lesson Editor route guard handles unsaved work before changing the editing session.
       await router.push(
         getLessonEditorRoute({ owner: lesson.owner, name: lesson.name, courseID: props.editingLesson.courseID })
       )
@@ -178,7 +178,7 @@ const { fn: handleRestartLesson } = useMessageHandle(
       </span>
       <UIButton
         v-if="editingLesson == null"
-        v-radar="{ name: 'exit-course-button', desc: 'Click to exit the current lesson' }"
+        v-radar="{ name: 'exit-lesson-button', desc: 'Click to exit the current lesson' }"
         class="flex-none"
         type="secondary"
         size="small"

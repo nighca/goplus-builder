@@ -16,10 +16,10 @@ export async function publishLesson(project: IProject, editing: Editing, descrip
   await editing.flushSaving()
   await editing.writeToCloud(async () => {
     const { owner, name, visibility } = project.metadata
-    if (owner == null || name == null) throw new Error('Expected a saved course project')
+    if (owner == null || name == null) throw new Error('Expected a saved lesson project')
     const wasPrivate = visibility === Visibility.Private
     const revision = project.revision
-    if (revision == null) throw new Error('Expected a saved course revision')
+    if (revision == null) throw new Error('Expected a saved lesson revision')
     let publishedRevision = revision
     if (wasPrivate) {
       const updated = await updateProjectMetadata(project, { visibility: Visibility.Public })
@@ -75,8 +75,8 @@ import NavbarDropdown from '@/components/navbar/NavbarDropdown.vue'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'
 import { UIButton, UIDropdownWithTooltip, UIIcon, UIMenu, UIMenuGroup, UIMenuItem, useModal } from '@/components/ui'
-import CourseProjectThumbnailModal from './CourseProjectThumbnailModal.vue'
-import CourseProjectPublishModal from './CourseProjectPublishModal.vue'
+import LessonProjectThumbnailModal from './LessonProjectThumbnailModal.vue'
+import LessonProjectPublishModal from './LessonProjectPublishModal.vue'
 
 const props = defineProps<{
   project: IProject
@@ -88,8 +88,8 @@ const lessonListID = useId()
 const lessonListTrigger = useTemplateRef<HTMLButtonElement>('lessonListTrigger')
 const { isOnline } = useNetwork()
 const signedIn = useSignedIn()
-const openThumbnailModal = useModal(CourseProjectThumbnailModal)
-const openPublishModal = useModal(CourseProjectPublishModal)
+const openThumbnailModal = useModal(LessonProjectThumbnailModal)
+const openPublishModal = useModal(LessonProjectPublishModal)
 
 const changeCover = useMessageHandle(() =>
   openThumbnailModal({
@@ -124,8 +124,8 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
           <button
             ref="lessonListTrigger"
             v-radar="{
-              name: 'course-list-button',
-              desc: 'Open the course list to switch to another course in the course'
+              name: 'lesson-list-button',
+              desc: 'Switch to another lesson in this course'
             }"
             type="button"
             class="h-full flex flex-none cursor-pointer items-center gap-1 border-none bg-transparent px-3 text-inherit hover:bg-grey-400 focus-visible:outline-2 focus-visible:outline-primary-main focus-visible:-outline-offset-2"
@@ -151,7 +151,7 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
         </template>
         <template #tooltip-content>{{ $t({ en: 'Switch lesson', zh: '切换到其他课' }) }}</template>
       </UIDropdownWithTooltip>
-      <NavbarDropdown :trigger-radar="{ name: 'project-menu', desc: 'Open course project options' }">
+      <NavbarDropdown :trigger-radar="{ name: 'project-menu', desc: 'Open lesson project options' }">
         <template #trigger><UIIcon class="h-5 w-5" type="file" /></template>
         <UIMenu>
           <UIMenuGroup :disabled="infoDisabled">
@@ -194,7 +194,7 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
       <slot name="actions" />
       <UIButton
         v-if="canSave"
-        v-radar="{ name: 'publish-button', desc: 'Publish a release of this course' }"
+        v-radar="{ name: 'publish-button', desc: 'Publish a release of this lesson' }"
         class="mr-3 shrink-0 whitespace-nowrap"
         type="white"
         icon="publish"

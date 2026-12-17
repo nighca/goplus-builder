@@ -25,7 +25,7 @@ import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { generateReleaseName, type ProjectSerialized } from '@/models/project'
 import type { CourseWithLessons } from '@/stores/course'
 import { defaultCourseThumbnail } from '@/components/project/common/default-course-thumbnail'
-import { courseProjectTypes } from './kind'
+import { lessonProjectTypes } from './kind'
 import {
   addExample,
   checkType,
@@ -69,7 +69,7 @@ export async function exportCourseFile(
       const { owner, project: name } = parseProjectFullName(fullName)
       signal?.throwIfAborted()
       const project = await cloudHelpers.load(owner, name, false, signal)
-      checkType(project, courseProjectTypes[course.kind], name)
+      checkType(project, lessonProjectTypes[course.kind], name)
       if (course.kind === 'guided') {
         const lessonProject = new GuidedLessonProject()
         try {
@@ -116,7 +116,7 @@ export type CourseFileProgress = {
   /** Items of this step done, out of total. A total of 0 means the step is not counted. */
   done: number
   total: number
-  /** Files saved during Playground course uploads. */
+  /** Files saved during Playground lesson uploads. */
   files: { done: number; total: number } | null
 }
 
@@ -169,7 +169,7 @@ async function checkArchive({ course, lessons, units, projects }: CourseArchive,
   const expectedExamples = new Map<string, ProjectAddress>()
   for (const [index, { project }] of lessons.entries()) {
     signal?.throwIfAborted()
-    checkType(project, courseProjectTypes[course.kind], project.metadata.displayName || `#${index + 1}`)
+    checkType(project, lessonProjectTypes[course.kind], project.metadata.displayName || `#${index + 1}`)
     const model = course.kind === 'guided' ? new GuidedLessonProject() : new PlaygroundLessonProject()
     try {
       // Validate through the editor model while keeping all original project files.
@@ -448,7 +448,7 @@ export async function importCourseFile(
     for (const lesson of archive.lessons) {
       signal?.throwIfAborted()
       const project = kind === 'guided' ? await rewriteGuidedExample(lesson.project, examples, signal) : lesson.project
-      const type = courseProjectTypes[kind]
+      const type = lessonProjectTypes[kind]
       const name = lesson.name ?? `course-${destination.id}-${lessonFullNames.length + 1}`
       const created = await create(project, type, name, createReleases, lesson.name == null)
       lessonFullNames.push(stringifyProjectFullName(created.owner, created.name))
@@ -496,7 +496,7 @@ export async function importCourseFile(
     options.onProgress?.({ step: 'undo', done: 0, total: 1, files: null })
     const kept = await removeProjects(createdLessons)
     if (unconfirmedLesson != null) kept.push(unconfirmedLesson)
-    // A retained Guided course may still link to its imported Game. Undo the dependents first.
+    // A retained Guided lesson may still link to its imported Game. Undo the dependents first.
     if (kept.length === 0) kept.push(...(await removeProjects(createdExamples)))
     else kept.push(...createdExamples.map(({ owner, name }) => `${owner}/${name}`))
     if (unconfirmedExample != null) kept.push(unconfirmedExample)

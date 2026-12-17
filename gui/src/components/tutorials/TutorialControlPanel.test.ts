@@ -26,8 +26,8 @@ vi.mock('vue-router', () => ({
   isNavigationFailure: (value: unknown) => value instanceof Error
 }))
 vi.mock('@/apps/xbuilder/router', () => ({
-  getCoursePageRoute: (id: string, course: ProjectIdentifier | null = null) =>
-    course == null ? `/tutorials/courses/${id}` : `/tutorials/courses/${id}#lesson-${course.owner}/${course.name}`,
+  getCoursePageRoute: (id: string, lesson: ProjectIdentifier | null = null) =>
+    lesson == null ? `/tutorials/courses/${id}` : `/tutorials/courses/${id}#lesson-${lesson.owner}/${lesson.name}`,
   getCourseManagementRoute: (id: string) => `/course-management/${id}`,
   getLessonEditorRoute: ({ owner, name, courseID }: LessonIdentifier) => ({
     path: `/editor/${owner}/${name}`,
@@ -67,8 +67,8 @@ vi.mock('@/components/ui', () => ({
 
 enableAutoUnmount(afterEach)
 
-function makeCourse(id: string): ProjectData {
-  return { ...makeProject(`project-${id}`), id, displayName: `Course ${id}`, type: ProjectType.GuidedLesson }
+function makeLesson(id: string): ProjectData {
+  return { ...makeProject(`project-${id}`), id, displayName: `Lesson ${id}`, type: ProjectType.GuidedLesson }
 }
 
 function mountPanel(editingLesson: LessonIdentifier | null = null) {
@@ -103,7 +103,7 @@ describe('tutorial course dropdown', () => {
           createdAt: '',
           updatedAt: ''
         },
-        lessons: ['a', 'b', 'c'].map(makeCourse)
+        lessons: ['a', 'b', 'c'].map(makeLesson)
       } satisfies CourseWithLessons),
       isLoading: ref(false),
       error: ref(null)
@@ -152,7 +152,7 @@ describe('tutorial course dropdown', () => {
       ['b', 2],
       ['c', 3]
     ])
-    expect(wrapper.get('[aria-current="step"]').text()).toContain('Course b')
+    expect(wrapper.get('[aria-current="step"]').text()).toContain('Lesson b')
     expect(wrapper.get('[aria-current="step"]').text()).toContain('in progress')
     expect(mocks.scrollIntoView).toHaveBeenCalled()
     await wrapper.get('[aria-current="step"] button').trigger('click')
@@ -162,7 +162,7 @@ describe('tutorial course dropdown', () => {
     )
   })
 
-  it('restarts the selected course when the current course changes during confirmation', async () => {
+  it('restarts the selected lesson when the current lesson changes during confirmation', async () => {
     mocks.confirm.mockImplementationOnce(async () => {
       mocks.tutorial.currentLesson = { ...mocks.tutorial.currentLesson, name: 'project-c' }
       return true
@@ -191,7 +191,7 @@ describe('tutorial course dropdown', () => {
     await flushPromises()
   })
 
-  it('switches across units and highlights the newly active course on reopening', async () => {
+  it('switches across units and highlights the newly active lesson on reopening', async () => {
     let wrapper = mountPanel()
     await wrapper.findAll('li')[2].trigger('click')
     await flushPromises()
@@ -201,7 +201,7 @@ describe('tutorial course dropdown', () => {
     wrapper.unmount()
     wrapper = mountPanel()
     await flushPromises()
-    expect(wrapper.get('[aria-current="step"]').text()).toContain('Course c')
+    expect(wrapper.get('[aria-current="step"]').text()).toContain('Lesson c')
     expect(wrapper.get('[aria-current="step"]').text()).toContain('completed')
     expect(wrapper.findAll('li')).toHaveLength(3)
   })
@@ -213,7 +213,7 @@ describe('tutorial course dropdown', () => {
     expect(mocks.tutorial.startLesson).toHaveBeenCalledWith({ owner: 'alice', name: 'project-a', courseID: 'course' })
   })
 
-  it('follows the latest units and course order without changing the active session', async () => {
+  it('follows the latest units and lesson order without changing the active session', async () => {
     const wrapper = mountPanel()
     await flushPromises()
     const session = mocks.tutorial.currentLesson
@@ -225,7 +225,7 @@ describe('tutorial course dropdown', () => {
         { id: 'u1', title: 'Basics revised', lessons: ['alice/project-b'] }
       ]
     }
-    mocks.course.data.value.lessons = ['c', 'a', 'b'].map(makeCourse)
+    mocks.course.data.value.lessons = ['c', 'a', 'b'].map(makeLesson)
     await flushPromises()
     expect(wrapper.findAll('h3').map((heading) => heading.text())).toEqual([
       'Unit 1: Advanced revised',
@@ -239,11 +239,11 @@ describe('tutorial course dropdown', () => {
       ['b', 3]
     ])
     expect(mocks.tutorial.currentLesson).toBe(session)
-    expect(wrapper.get('[aria-current="step"]').text()).toContain('Course b')
+    expect(wrapper.get('[aria-current="step"]').text()).toContain('Lesson b')
     expect(mocks.tutorial.startLesson).not.toHaveBeenCalled()
   })
 
-  it.each(['Exit lesson', 'Back to course'])('%s does not need course metadata to end the course', async (action) => {
+  it.each(['Exit lesson', 'Back to course'])('%s does not need course metadata to end the lesson', async (action) => {
     mocks.course.data.value = null
     mocks.course.isLoading.value = true
     const wrapper = mountPanel()
@@ -256,7 +256,7 @@ describe('tutorial course dropdown', () => {
     }
   })
 
-  it('keeps a course without units as one course list', () => {
+  it('keeps a course without units as one lesson list', () => {
     mocks.course.data.value.course = { ...mocks.course.data.value.course, units: [] }
     const wrapper = mountPanel()
     expect(wrapper.findAll('ul')).toHaveLength(1)
@@ -267,11 +267,11 @@ describe('tutorial course dropdown', () => {
     ])
   })
 
-  it('locates the edited course independently of the learner session and omits learning actions', async () => {
+  it('locates the edited lesson independently of the learner session and omits learning actions', async () => {
     const wrapper = mountPanel({ owner: 'alice', name: 'project-c', courseID: 'author-course' })
     await flushPromises()
     expect(mocks.courseSource!()).toBe('author-course')
-    expect(wrapper.get('[aria-current="page"]').text()).toContain('Course c')
+    expect(wrapper.get('[aria-current="page"]').text()).toContain('Lesson c')
     expect(wrapper.findAll('li')).toHaveLength(3)
     expect(wrapper.findAll('h3').map((heading) => heading.text())).toEqual(['Unit 1: Basics', 'Unit 2: Advanced'])
     expect(wrapper.text()).not.toContain('Exit lesson')
@@ -298,18 +298,18 @@ describe('tutorial course dropdown', () => {
     expect(mocks.tutorial.endCurrentLesson).not.toHaveBeenCalled()
   })
 
-  it('scrolls to the edited lesson at the end of a 72-course', async () => {
-    const courseIDs = Array.from({ length: 72 }, (_, index) => String(index + 1))
+  it('scrolls to the edited lesson at the end of a 72-lesson course', async () => {
+    const lessonIDs = Array.from({ length: 72 }, (_, index) => String(index + 1))
     mocks.course.data.value.course = {
       ...mocks.course.data.value.course,
-      lessons: courseIDs.map((id) => `alice/project-${id}`),
+      lessons: lessonIDs.map((id) => `alice/project-${id}`),
       units: Array.from({ length: 6 }, (_, index) => ({
         id: `unit-${index + 1}`,
         title: `Unit ${index + 1}`,
-        lessons: courseIDs.slice(index * 12, (index + 1) * 12).map((id) => `alice/project-${id}`)
+        lessons: lessonIDs.slice(index * 12, (index + 1) * 12).map((id) => `alice/project-${id}`)
       }))
     }
-    mocks.course.data.value.lessons = courseIDs.map(makeCourse)
+    mocks.course.data.value.lessons = lessonIDs.map(makeLesson)
     mocks.tutorial.currentLesson = null
     const wrapper = mountPanel({ owner: 'alice', name: 'project-72', courseID: 'course' })
     await flushPromises()
@@ -318,7 +318,7 @@ describe('tutorial course dropdown', () => {
     expect(mocks.scrollIntoView.mock.contexts.at(-1)).toBe(wrapper.get('[aria-current="page"]').element)
   })
 
-  it.each(['Enter', ' '])('selects a course with the %j key through the parent panel', async (key) => {
+  it.each(['Enter', ' '])('selects a lesson with the %j key through the parent panel', async (key) => {
     const wrapper = mountPanel({ owner: 'alice', name: 'project-b', courseID: 'course' })
     const row = wrapper.findAll('li')[2]
     expect(row.attributes('role')).toBe('button')
@@ -341,7 +341,7 @@ describe('tutorial course dropdown', () => {
     expect(mocks.tutorial.endCurrentLesson).not.toHaveBeenCalled()
   })
 
-  const courseActions = [
+  const lessonActions = [
     {
       name: 'exit',
       leavesPage: false,
@@ -387,8 +387,8 @@ describe('tutorial course dropdown', () => {
     }
   ]
 
-  it.each(courseActions)(
-    'runs $name without confirmation while the course is in its initial state, keeping editor edits guarded',
+  it.each(lessonActions)(
+    'runs $name without confirmation while the lesson is in its initial state, keeping editor edits guarded',
     async (action) => {
       mocks.tutorial.isCurrentLessonInInitialState.mockReturnValue(true)
       const wrapper = mountPanel()
@@ -401,7 +401,7 @@ describe('tutorial course dropdown', () => {
     }
   )
 
-  it.each(courseActions)('asks before $name once the course has progress', async (action) => {
+  it.each(lessonActions)('asks before $name once the lesson has progress', async (action) => {
     mocks.confirm.mockResolvedValue(false)
     const wrapper = mountPanel()
     await flushPromises()
@@ -420,7 +420,7 @@ describe('tutorial course dropdown', () => {
     expect(mocks.editorCtx.state.editing.resetDirty).toHaveBeenCalledTimes(action.leavesPage ? 1 : 0)
   })
 
-  it('keeps the course when leaving for its course page is blocked', async () => {
+  it('keeps the lesson when leaving for its course page is blocked', async () => {
     mocks.tutorial.isCurrentLessonInInitialState.mockReturnValue(true)
     mocks.push.mockResolvedValue(new Error('blocked by the editor'))
     const wrapper = mountPanel()

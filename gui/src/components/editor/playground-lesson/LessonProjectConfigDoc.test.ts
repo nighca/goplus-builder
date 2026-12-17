@@ -5,10 +5,10 @@ import { defineComponent, h, ref } from 'vue'
 import { createI18n } from '@/utils/i18n'
 import { Cancelled } from '@/utils/exception'
 import { fromConfig, fromText, type Files } from '@/models/common/file'
-import { mainCourseFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
+import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { UITextInput } from '@/components/ui'
 import { History } from '@/components/editor/common/history'
-import CourseProjectConfigDoc from './CourseProjectConfigDoc.vue'
+import LessonProjectConfigDoc from './LessonProjectConfigDoc.vue'
 
 const { generateTextResponse, reportError } = vi.hoisted(() => ({
   generateTextResponse: vi.fn(),
@@ -16,7 +16,7 @@ const { generateTextResponse, reportError } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/stores/user', () => ({
-  useSignedIn: () => ({ user: { username: 'alice', capabilities: { canManageCourses: false } } })
+  useSignedIn: () => ({ user: { username: 'alice', capabilities: { canManageLessons: false } } })
 }))
 
 vi.mock('@/components/copilot/context', () => ({
@@ -37,7 +37,7 @@ function makeFiles(): Files {
       inEditorPath: '/sprites/Lita/code',
       copilotContext: 'Help the learner.'
     }),
-    [mainCourseFilePath]: fromText(mainCourseFilePath, 'onStart => {}'),
+    [mainLessonFilePath]: fromText(mainLessonFilePath, 'onStart => {}'),
     'project/assets/index.json': fromConfig('index.json', {})
   }
 }
@@ -65,7 +65,7 @@ async function mountDoc() {
   const history = new History(project)
   const shown = ref(true)
   // Rendered by a parent, as in the editor, which also lets a test take it away.
-  const Page = defineComponent(() => () => (shown.value ? h(CourseProjectConfigDoc, { project, history }) : null))
+  const Page = defineComponent(() => () => (shown.value ? h(LessonProjectConfigDoc, { project, history }) : null))
   const wrapper = mount(Page, {
     global: {
       plugins: [createI18n({ lang: 'en' })],
@@ -96,7 +96,7 @@ function pending<T>() {
   return { promise, resolve }
 }
 
-describe('CourseProjectConfigDoc', () => {
+describe('LessonProjectConfigDoc', () => {
   beforeEach(() => {
     generateTextResponse.mockReset()
     reportError.mockClear()
@@ -120,9 +120,9 @@ describe('CourseProjectConfigDoc', () => {
     expect(history.getUndoAction()).toBeNull()
   })
 
-  it('lets a course owner without course management permission generate and undo context from unsaved work', async () => {
+  it('lets a lesson owner without lesson management permission generate and undo context from unsaved work', async () => {
     const { project, history, generate } = await mountDoc()
-    project.setCourseCode('onStart => { completeWith "Well done" }')
+    project.setLessonCode('onStart => { completeWith "Well done" }')
     generateTextResponse.mockResolvedValue('  Generated.\n')
 
     await generate()

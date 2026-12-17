@@ -62,9 +62,9 @@ export function createEntryReader(entries: Unzipped, manifestFileName: string) {
     return readEntry(entries, path)
   }
   return {
-    file(path: string) {
+    file(path: string, name = filename(path)) {
       const data = take(path)
-      return new File(filename(path), async () => data.slice().buffer)
+      return new File(name, async () => data.slice().buffer)
     },
     async xbp(path: string, signal?: AbortSignal) {
       signal?.throwIfAborted()

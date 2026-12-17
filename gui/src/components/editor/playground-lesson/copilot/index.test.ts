@@ -2,11 +2,11 @@ import { effectScope, ref, shallowRef, toValue, type WatchSource } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
 import { fromConfig, fromText, type Files } from '@/models/common/file'
-import { mainCourseFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
+import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { ICopilotContextProvider } from '@/components/copilot/copilot'
-import { skillTutorialCourse } from '@/components/copilot/skills/built-in'
-import type { OpenView } from '../course-views'
-import { useCourseEditorCopilot } from '.'
+import { skillTutorialLesson } from '@/components/copilot/skills/built-in'
+import type { OpenView } from '../lesson-views'
+import { useLessonEditorCopilot } from '.'
 
 // The registered providers, captured from the fake Copilot the composable injects.
 const { providers } = vi.hoisted(() => ({ providers: [] as ICopilotContextProvider[] }))
@@ -30,7 +30,7 @@ function makeFiles(): Files {
       inEditorPath: '/sprites/Lita/code',
       copilotContext: 'Help the learner find stepTo.'
     }),
-    [mainCourseFilePath]: fromText(mainCourseFilePath, 'onStart => {\n\tshowVideo "step-to"\n}'),
+    [mainLessonFilePath]: fromText(mainLessonFilePath, 'onStart => {\n\tshowVideo "step-to"\n}'),
     'project/assets/index.json': fromConfig('index.json', {}),
     'assets/videos/step-to/index.json': fromConfig('index.json', { path: 'step-to.mp4', builder_id: 'video-id' }),
     'assets/videos/step-to/step-to.mp4': fromText('step-to.mp4', 'video'),
@@ -64,12 +64,12 @@ function runInScope(
   isPreviewing: WatchSource<boolean> = () => false
 ) {
   const scope = effectScope()
-  scope.run(() => useCourseEditorCopilot(shallowRef(project), open, () => !toValue(isPreviewing)))
+  scope.run(() => useLessonEditorCopilot(shallowRef(project), open, () => !toValue(isPreviewing)))
   return scope
 }
 
-describe('useCourseEditorCopilot', () => {
-  it('tells the assistant which course this is, what its program says and what is open', async () => {
+describe('useLessonEditorCopilot', () => {
+  it('tells the assistant which lesson this is, what its program says and what is open', async () => {
     const project = await loadProject()
     const scope = runInScope(project, () => ({ view: 'program' }))
 
@@ -77,22 +77,22 @@ describe('useCourseEditorCopilot', () => {
     expect(context).toContain('Move Lita to Mushroom')
     expect(context).toContain('/sprites/Lita/code')
     expect(context).toContain('Help the learner find stepTo.')
-    // Videos are listed by the name the course program plays them by, not by path.
-    expect(context).toContain('Videos the course program can play by name: step-to.')
+    // Videos are listed by the name the lesson program plays them by, not by path.
+    expect(context).toContain('Videos the lesson program can play by name: step-to.')
     expect(context).not.toContain('assets/videos/step-to')
     expect(context).toContain('showVideo')
-    expect(context).toContain('The author is editing the course program.')
+    expect(context).toContain('The author is editing the lesson program.')
 
     scope.stop()
   })
 
   it('follows the working copy rather than a snapshot taken at registration', async () => {
     const project = await loadProject()
-    const scope = runInScope(project, () => ({ view: 'course' }))
+    const scope = runInScope(project, () => ({ view: 'lesson' }))
 
-    expect(currentContext()).toContain('looking at the course settings')
+    expect(currentContext()).toContain('looking at the lesson settings')
 
-    project.setCourseCode('onStart => {\n\tshowMessage "Rewritten."\n}')
+    project.setLessonCode('onStart => {\n\tshowMessage "Rewritten."\n}')
     project.setConfig({ inEditorPath: '/stage/code' })
 
     const context = currentContext()
@@ -102,18 +102,18 @@ describe('useCourseEditorCopilot', () => {
     scope.stop()
   })
 
-  it('starts the assistant with the course-authoring skill', async () => {
+  it('starts the assistant with the lesson-authoring skill', async () => {
     const project = await loadProject()
-    const scope = runInScope(project, () => ({ view: 'course' }))
+    const scope = runInScope(project, () => ({ view: 'lesson' }))
 
-    expect(preloadedSkills()).toEqual([skillTutorialCourse])
+    expect(preloadedSkills()).toEqual([skillTutorialLesson])
 
     scope.stop()
   })
 
   it('takes its context away when the editor goes', async () => {
     const project = await loadProject()
-    const scope = runInScope(project, () => ({ view: 'course' }))
+    const scope = runInScope(project, () => ({ view: 'lesson' }))
     expect(providers.length).toBeGreaterThan(0)
 
     scope.stop()
@@ -121,10 +121,10 @@ describe('useCourseEditorCopilot', () => {
     expect(providers).toEqual([])
   })
 
-  it('says nothing while the course is being previewed', async () => {
+  it('says nothing while the lesson is being previewed', async () => {
     const project = await loadProject()
     const previewing = ref(true)
-    const scope = runInScope(project, shallowRef<OpenView>({ view: 'course' }), previewing)
+    const scope = runInScope(project, shallowRef<OpenView>({ view: 'lesson' }), previewing)
 
     expect(currentContext()).toBe('')
     expect(preloadedSkills()).toEqual([])
@@ -132,7 +132,7 @@ describe('useCourseEditorCopilot', () => {
     // Leaving the preview brings the author's context back, without re-registering anything.
     previewing.value = false
     expect(currentContext()).toContain('Move Lita to Mushroom')
-    expect(preloadedSkills()).toEqual([skillTutorialCourse])
+    expect(preloadedSkills()).toEqual([skillTutorialLesson])
 
     scope.stop()
   })

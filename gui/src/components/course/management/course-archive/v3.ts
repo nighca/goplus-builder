@@ -5,7 +5,8 @@ import { courseDescriptionMaxLength, courseTitleMaxLength, courseUnitTitleMaxLen
 import { parseProjectFullName, projectDisplayNameMaxLength } from '@/apis/project'
 import { extractAIDescription } from '@/models/common'
 import { fromConfig, fromText, type Files } from '@/models/common/file'
-import { courseProjectTypes } from '../kind'
+import { mainLessonFilePath } from '@/models/playground-lesson/project'
+import { lessonProjectTypes } from '../kind'
 import { archivePath, archiveProjectName, createEntryReader, type CourseArchiveReader } from './common'
 
 const manifestFileName = 'course-series.json'
@@ -83,6 +84,7 @@ export const reader: CourseArchiveReader = {
             .map((path) => {
               const relativePath = archivePath.parse(path.slice(prefix.length))
               if (
+                relativePath === mainLessonFilePath ||
                 relativePath === '__proto__' ||
                 relativePath === 'builder-meta.json' ||
                 stripExt(relativePath) === 'builder-thumbnail'
@@ -92,12 +94,14 @@ export const reader: CourseArchiveReader = {
                   zh: `无效的课文件路径：${relativePath}`
                 })
               }
+              if (relativePath === 'main_course.gox')
+                return [mainLessonFilePath, archive.file(path, mainLessonFilePath)]
               return [relativePath, archive.file(path)]
             })
         )
       }
       const metadata = {
-        type: courseProjectTypes[kind],
+        type: lessonProjectTypes[kind],
         displayName: [...lesson.title.trim()].slice(0, projectDisplayNameMaxLength).join('').trimEnd(),
         thumbnail: archive.file(lesson.thumbnail.path),
         ...(await extractAIDescription(files))

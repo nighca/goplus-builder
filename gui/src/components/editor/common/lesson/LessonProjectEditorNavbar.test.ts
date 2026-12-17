@@ -16,7 +16,7 @@ import { History } from '@/components/editor/common/history'
 import { useUnpublishProject } from '@/components/project/common'
 import EditorProjectDisplayName from '../navbar/EditorProjectDisplayName.vue'
 import { replaceProjectFromXbp } from '../navbar/NavbarImportProjectItem.vue'
-import { publishLesson, updateLessonThumbnail } from './CourseProjectEditorNavbar.vue'
+import { publishLesson, updateLessonThumbnail } from './LessonProjectEditorNavbar.vue'
 import { createStarterLessonFiles } from '../../playground-lesson/starter'
 
 vi.mock('@/models/common/hash', async (original) => ({
@@ -48,7 +48,7 @@ vi.mock('@/components/ui', async (original) => ({
       confirmHandler()
 }))
 
-describe('course draft persistence', () => {
+describe('lesson draft persistence', () => {
   const unpublishProject = useUnpublishProject()
   beforeEach(() => {
     vi.mocked(createProjectRelease, { partial: true }).mockImplementation(async (_owner, _name, params) => ({
@@ -123,7 +123,7 @@ describe('course draft persistence', () => {
       else vi.mocked(readVideoDimensions).mockRejectedValue(new Error('Video metadata unavailable'))
 
       vi.useFakeTimers()
-      project.setCourseCode('onStart => { showVideo "intro" }')
+      project.setLessonCode('onStart => { showVideo "intro" }')
       await nextTick()
       await vi.advanceTimersByTimeAsync(1500)
 
@@ -241,7 +241,7 @@ describe('course draft persistence', () => {
     }
   })
 
-  it('updates the course thumbnail after success and leaves unsaved files alone', async () => {
+  it('updates the lesson thumbnail after success and leaves unsaved files alone', async () => {
     const { project, editing, dispose } = setup(Visibility.Private)
     try {
       const oldUrl = 'kodo://bucket/old.png'
@@ -503,28 +503,28 @@ describe('course draft persistence', () => {
     try {
       const files = createStarterLessonFiles({ 'assets/index.json': fromConfig('index.json', {}) })
       await project.loadFiles(files)
-      const originalCode = project.courseCode
+      const originalCode = project.lessonCode
       const editing = openDraft(project, scope)
       const history = new History(project)
       const editedCode = 'onStart => { showMessage "Edited" }'
       const importedCode = 'onStart => { showMessage "Imported" }'
       await history.doAction({ name: { en: 'Edit code', zh: '编辑代码' } }, async () => {
-        project.setCourseCode(editedCode)
+        project.setLessonCode(editedCode)
       })
       const file = await xbpHelpers.save({
         metadata: { type: ProjectType.PlaygroundLesson },
-        files: { ...files, 'main_course.gox': fromText('main_course.gox', importedCode) }
+        files: { ...files, 'main_lesson.gox': fromText('main_lesson.gox', importedCode) }
       })
 
       await replaceProjectFromXbp(project, editing, file, history)
-      expect(project.courseCode).toBe(importedCode)
+      expect(project.lessonCode).toBe(importedCode)
       await history.undo()
-      expect(project.courseCode).toBe(editedCode)
+      expect(project.lessonCode).toBe(editedCode)
       await history.undo()
-      expect(project.courseCode).toBe(originalCode)
+      expect(project.lessonCode).toBe(originalCode)
       await history.redo()
       await history.redo()
-      expect(project.courseCode).toBe(importedCode)
+      expect(project.lessonCode).toBe(importedCode)
     } finally {
       scope.stop()
       project.dispose()

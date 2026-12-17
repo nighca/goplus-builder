@@ -32,7 +32,7 @@ const [cover, loading] = useRenderableImageUrl(() => metadata.value.thumbnail)
       <TextView v-if="metadata.description" :text="metadata.description" />
       <UIButton
         v-if="signedIn.username === metadata.owner"
-        v-radar="{ name: 'edit-button', desc: 'Click to edit the course' }"
+        v-radar="{ name: 'edit-button', desc: 'Click to edit the lesson' }"
         type="secondary"
         size="large"
         icon="edit"

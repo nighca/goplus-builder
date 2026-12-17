@@ -19,7 +19,7 @@ function makeFiles(version: string) {
       'application/json',
       JSON.stringify({ project: { type: 'spx', root: 'practice' }, inEditorPath: 'stage/code', copilotContext: '' })
     ),
-    'main_course.gox': stringifyDataUrl('text/plain', `showMessage "${version}"`),
+    'main_lesson.gox': stringifyDataUrl('text/plain', `showMessage "${version}"`),
     'practice/main.spx': stringifyDataUrl('text/plain', `println "${version}"`),
     'practice/assets/index.json': stringifyDataUrl('application/json', '{}')
   }
@@ -53,12 +53,12 @@ async function mockPlaygroundLesson() {
   vi.mocked(getCourse).mockResolvedValue({ ...course, kind: 'playground', lessons: ['alice/lesson'] })
 }
 
-describe('course Playground', () => {
+describe('lesson Playground', () => {
   setupPageTests()
 
   it('starts the selected program and exercise on the same learning URL across publications', async () => {
-    const course = makeLesson()
-    vi.mocked(getProject).mockResolvedValue(course)
+    const lesson = makeLesson()
+    vi.mocked(getProject).mockResolvedValue(lesson)
     const run = vi.spyOn(XGoExecutor.prototype, 'run').mockResolvedValue()
     await signIn()
     await mockPlaygroundLesson()
@@ -67,7 +67,7 @@ describe('course Playground', () => {
 
     async function checkSession(visit: number, version: string) {
       await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(visit), { timeout: 4000 })
-      expect(run).toHaveBeenLastCalledWith({ 'main_course.gox': `showMessage "${version}"` })
+      expect(run).toHaveBeenLastCalledWith({ 'main_lesson.gox': `showMessage "${version}"` })
       expect(router.currentRoute.value.path).toBe(projectPath + '/playground/stage/code')
       const editor = wrapper.getComponent(EditorContextProvider)
       expect(editor.props('project').stage.code).toBe(`println "${version}"`)
@@ -75,15 +75,15 @@ describe('course Playground', () => {
 
     await checkSession(1, 'A')
     expect(wrapper.find('[aria-label="Tutorials entry"]').exists()).toBe(true)
-    publish(course, '1.0.0')
+    publish(lesson, '1.0.0')
     await router.push(start)
     await checkSession(2, 'A')
-    course.files = makeFiles('B')
-    course.displayName = 'New lesson title'
+    lesson.files = makeFiles('B')
+    lesson.displayName = 'New lesson title'
     await router.push(start)
     await checkSession(3, 'A')
-    expect(document.title).toBe('New lesson title - Course - XBuilder')
-    publish(course, '1.1.0')
+    expect(document.title).toBe('New lesson title - Lesson - XBuilder')
+    publish(lesson, '1.1.0')
     await router.push(start)
     await checkSession(4, 'B')
   })
@@ -98,8 +98,8 @@ describe('course Playground', () => {
   })
 
   it('keeps edits local to the learner and honors a direct editor subpath', async () => {
-    const course = makeLesson()
-    vi.mocked(getProject).mockResolvedValue(course)
+    const lesson = makeLesson()
+    vi.mocked(getProject).mockResolvedValue(lesson)
     vi.spyOn(XGoExecutor.prototype, 'run').mockResolvedValue()
     await signIn()
     await mockPlaygroundLesson()
@@ -116,7 +116,7 @@ describe('course Playground', () => {
     expect(second.router.currentRoute.value.fullPath).toBe(path)
     expect(second.wrapper.getComponent(EditorContextProvider).props('project').stage.code).toBe('println "A"')
     expect(exercise.stage.code).toBe('println "my answer"')
-    expect(course.files['practice/main.spx']).toBe(stringifyDataUrl('text/plain', 'println "A"'))
+    expect(lesson.files['practice/main.spx']).toBe(stringifyDataUrl('text/plain', 'println "A"'))
   })
 
   it('keeps course context on editor subpaths and starts the next project across a unit boundary', async () => {
@@ -144,8 +144,8 @@ describe('course Playground', () => {
     await vi.waitFor(() => expect(wrapper.findComponent(EditorContextProvider).exists()).toBe(true))
     expect(loadProject).toHaveBeenCalledExactlyOnceWith('alice', 'lesson', true, expect.any(AbortSignal))
     wrapper.getComponent(LessonPlayground).vm.$emit('lessonCompleted', { feedback: null })
-    await vi.waitFor(() => expect(wrapper.find('[aria-label="Course next"]').exists()).toBe(true))
-    await wrapper.get('[aria-label="Course next"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Lesson next"]').exists()).toBe(true))
+    await wrapper.get('[aria-label="Lesson next"]').trigger('click')
     await vi.waitFor(() =>
       expect(router.currentRoute.value.fullPath).toBe('/project/alice/second/playground/stage/code?course=space')
     )
@@ -153,9 +153,9 @@ describe('course Playground', () => {
     expect(loadProject).toHaveBeenCalledTimes(2)
     expect(loadProject).toHaveBeenLastCalledWith('alice', 'second', true, expect.any(AbortSignal))
     wrapper.getComponent(LessonPlayground).vm.$emit('lessonCompleted', { feedback: null })
-    await vi.waitFor(() => expect(wrapper.find('[aria-label="Course exit"]').exists()).toBe(true))
-    expect(wrapper.find('[aria-label="Course next"]').exists()).toBe(false)
-    await wrapper.get('[aria-label="Course exit"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Lesson exit"]').exists()).toBe(true))
+    expect(wrapper.find('[aria-label="Lesson next"]').exists()).toBe(false)
+    await wrapper.get('[aria-label="Lesson exit"]').trigger('click')
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/tutorials/courses/space?unit=2'))
   })
 

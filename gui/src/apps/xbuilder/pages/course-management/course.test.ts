@@ -21,7 +21,7 @@ import CourseDrawer from '@/components/course/management/CourseDrawer.vue'
 // These tests verify which editor URL management opens; the editor itself has its own route tests.
 vi.mock('../project/editor.vue', () => ({ default: { template: '<main />' } }))
 
-function makeCourse(id: string, displayName: string): projectApis.ProjectData {
+function makeLesson(id: string, displayName: string): projectApis.ProjectData {
   return {
     ...makeProject(id),
     id,
@@ -56,14 +56,14 @@ function serveCourse(
     updatedAt: '2026-01-01T00:00:00Z'
   }
   const lessons = [
-    makeCourse('first-flight', 'First flight'),
-    makeCourse('landing', 'Landing'),
-    makeCourse('new-project-id', 'New course'),
-    makeCourse('splashdown', 'Splashdown')
+    makeLesson('first-flight', 'First flight'),
+    makeLesson('landing', 'Landing'),
+    makeLesson('new-project-id', 'New lesson'),
+    makeLesson('splashdown', 'Splashdown')
   ]
   vi.mocked(courseApis.getCourse).mockImplementation(async () => course)
   vi.mocked(courseApis.listAllCourseLessons).mockImplementation(async () =>
-    course.lessons.map((fullName) => lessons.find((course) => `${course.owner}/${course.name}` === fullName)!)
+    course.lessons.map((fullName) => lessons.find((lesson) => `${lesson.owner}/${lesson.name}` === fullName)!)
   )
   const writes: Array<{ params: UpdateCourseParams; answer: (ok?: boolean) => Promise<void> }> = []
   vi.mocked(courseApis.updateCourse).mockImplementation(
@@ -151,8 +151,8 @@ describe('course management course page', () => {
   it('shares the course and its ordered projects between the gallery and management', async () => {
     serveCourse()
     vi.mocked(courseApis.listAllCourseLessons).mockResolvedValue([
-      makeCourse('first-flight', 'First flight'),
-      { ...makeCourse('landing', 'Landing'), visibility: projectApis.Visibility.Private }
+      makeLesson('first-flight', 'First flight'),
+      { ...makeLesson('landing', 'Landing'), visibility: projectApis.Visibility.Private }
     ])
     await signIn({ canManageCourses: true })
     const { router, wrapper } = await mountPages('/tutorials/courses/space')
@@ -164,13 +164,13 @@ describe('course management course page', () => {
     await vi.waitFor(() => expect(findByText('h3', 'Arrival')).toBeDefined())
     expect(
       wrapper
-        .get('[aria-label^="Course item"][aria-label*="First flight"]')
+        .get('[aria-label^="Lesson item"][aria-label*="First flight"]')
         .find('[role="img"][aria-label="Public"]')
         .exists()
     ).toBe(true)
     expect(
       wrapper
-        .get('[aria-label^="Course item"][aria-label*="Landing"]')
+        .get('[aria-label^="Lesson item"][aria-label*="Landing"]')
         .find('[role="img"][aria-label="Private"]')
         .exists()
     ).toBe(true)
@@ -184,7 +184,7 @@ describe('course management course page', () => {
     const queryClient = wrapper.vm.$.appContext.provides.VUE_QUERY_CLIENT as QueryClient
     const course = await courseApis.getCourse('space')
     const key = { courseID: 'space', username: 'alice' }
-    queryClient.setQueryData(['course-lessons', key], [makeCourse('splashdown', 'Splashdown')])
+    queryClient.setQueryData(['course-lessons', key], [makeLesson('splashdown', 'Splashdown')])
     queryClient.setQueryData(['course', key], {
       ...course,
       title: 'Shared cache update',
@@ -262,7 +262,7 @@ describe('course management course page', () => {
             ? { 'index.json': expect.any(String), 'prompt.md': expect.any(String) }
             : {
                 'index.json': expect.any(String),
-                'main_course.gox': expect.any(String),
+                'main_lesson.gox': expect.any(String),
                 'project/assets/index.json': expect.any(String)
               }
         ),
@@ -282,7 +282,7 @@ describe('course management course page', () => {
     }
   )
 
-  it('closes changed course and course forms on Cancel', async () => {
+  it('closes changed course and lesson forms on Cancel', async () => {
     const { writes } = serveCourse()
     vi.spyOn(defaultCourseThumbnail, 'arrayBuffer').mockResolvedValue(new ArrayBuffer(0))
     const { wrapper } = await mountCoursePage()
@@ -331,13 +331,13 @@ describe('course management course page', () => {
     await writes[0].answer()
   })
 
-  it('opens an existing project in its course editor while course thumbnails are still loading', async () => {
+  it('opens an existing project in its lesson editor while course thumbnails are still loading', async () => {
     serveCourse()
-    const thumbnail = makeCourse('first-flight', 'First flight').thumbnail
+    const thumbnail = makeLesson('first-flight', 'First flight').thumbnail
     const finish = delayThumbnail(thumbnail)
     const { router } = await mountCoursePage()
     expect(cloud.cloudHelpers.universalUrlToWebUrl).toHaveBeenCalledWith(thumbnail)
-    await click(document.querySelector('[aria-label^="Course item"]')!)
+    await click(document.querySelector('[aria-label^="Lesson item"]')!)
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/editor/alice/first-flight?course=space'))
     finish()
     await flushPromises()
@@ -352,7 +352,7 @@ describe('course management course page', () => {
       })
     })
     await mountCoursePage()
-    const item = document.querySelector('[aria-label^="Course item"]')!
+    const item = document.querySelector('[aria-label^="Lesson item"]')!
     await click(item.querySelector('.corner-menu')!)
     await click(getByText('.ui-menu-item', 'Delete'))
     await click(getByText('button', 'Delete'))
@@ -432,7 +432,7 @@ describe('course management course page', () => {
     await click(getByText('.ui-menu-item', 'Delete unit'))
     await click(getByText('button', 'Delete'))
     expect(writes[1].params).toEqual({ units: [], lessons: ['alice/landing', 'alice/first-flight'] })
-    const list = document.querySelector<HTMLElement>('ul[aria-label="Course list"]')!
+    const list = document.querySelector<HTMLElement>('ul[aria-label="Lesson list"]')!
     const titles = () => [...list.children].map((item) => item.textContent?.trim())
     expect(titles()).toEqual(['Landing', 'First flight'])
     const flatSortable = Sortable.get(list)!
@@ -460,7 +460,7 @@ describe('course management course page', () => {
     expect(router.currentRoute.value.path).toBe('/elsewhere')
   })
 
-  it('keeps the page while a course is created after the edits are written', async () => {
+  it('keeps the page while a lesson is created after the edits are written', async () => {
     const { writes } = serveCourse()
     const { router } = await mountCoursePage()
 

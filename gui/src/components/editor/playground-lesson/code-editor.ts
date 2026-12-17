@@ -3,7 +3,7 @@ import { useI18n } from '@/utils/i18n'
 import { QueryMode, useQuery } from '@/utils/query'
 import { useRegisterLoading } from '@/utils/readiness'
 import type { Files } from '@/models/common/file'
-import { mainCourseFilePath, type PlaygroundLessonProject } from '@/models/playground-lesson/project'
+import { mainLessonFilePath, type PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { History } from '@/components/editor/common/history'
 import {
   CodeChangeKind,
@@ -22,18 +22,18 @@ export class TutorialCodeEditorProject implements IXGoProject {
   readonly classFramework = tutorialClassFramework
   readonly supportedDirectImports = tutorialSupportedDirectImports
 
-  private files = computed(() => ({ [mainCourseFilePath]: this.project.exportFiles()[mainCourseFilePath] }))
+  private files = computed(() => ({ [mainLessonFilePath]: this.project.exportFiles()[mainLessonFilePath] }))
   private editAction = { name: { en: 'Update program', zh: '修改程序' }, mergeable: true }
   private codeOwner: ICodeOwner = {
-    id: mainCourseFilePath,
+    id: mainLessonFilePath,
     name: { en: 'Program', zh: '程序' },
-    getTextDocumentId: () => getTextDocumentId(mainCourseFilePath),
-    getCode: () => this.project.courseCode,
+    getTextDocumentId: () => getTextDocumentId(mainLessonFilePath),
+    getCode: () => this.project.lessonCode,
     setCode: (code, kind) => {
       if (kind === CodeChangeKind.User) {
-        void this.history.doAction(this.editAction, () => this.project.setCourseCode(code))
+        void this.history.doAction(this.editAction, () => this.project.setLessonCode(code))
       } else {
-        this.project.setCourseCode(code)
+        this.project.setLessonCode(code)
       }
     }
   }
@@ -44,11 +44,11 @@ export class TutorialCodeEditorProject implements IXGoProject {
   ) {}
 
   getCodeFiles() {
-    return [mainCourseFilePath]
+    return [mainLessonFilePath]
   }
 
   getCodeOwner(path: string) {
-    return path === mainCourseFilePath ? this.codeOwner : null
+    return path === mainLessonFilePath ? this.codeOwner : null
   }
 
   exportFiles(): Files {
@@ -56,8 +56,8 @@ export class TutorialCodeEditorProject implements IXGoProject {
   }
 }
 
-/** The Course Editor owns this session; program views only attach their UI to it. */
-export function useCourseCodeEditor(
+/** The Lesson Editor owns this session; program views only attach their UI to it. */
+export function useLessonCodeEditor(
   sessionSource: WatchSource<{ project: PlaygroundLessonProject; history: History } | null>
 ) {
   const lang = useI18n().lang.value
@@ -81,7 +81,7 @@ export function useCourseCodeEditor(
     mode: QueryMode.BlockingRefresh
   })
   useRegisterLoading(query.isLoading)
-  // Keep the Course program editor local; app-wide consumers still depend on the embedded SPX editor.
+  // Keep the Lesson program editor local; app-wide consumers still depend on the embedded SPX editor.
   // Track migration to explicit workspace dependencies: https://github.com/goplus/builder/issues/3635
   useProvideCodeEditor(query.data, { appWide: false })
   return query

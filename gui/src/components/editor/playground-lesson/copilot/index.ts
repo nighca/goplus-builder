@@ -2,18 +2,18 @@ import { onScopeDispose, toValue, type WatchSource } from 'vue'
 import { Disposable } from '@/utils/disposable'
 import { useCopilot } from '@/components/copilot/context'
 import type { ICopilotContextProvider } from '@/components/copilot/copilot'
-import { skillTutorialCourse } from '@/components/copilot/skills/built-in'
+import { skillTutorialLesson } from '@/components/copilot/skills/built-in'
 import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
-import type { OpenView } from '../course-views'
+import type { OpenView } from '../lesson-views'
 
 /**
- * How many characters of the course program are passed as context. A course program is short by nature, so this
+ * How many characters of the lesson program are passed as context. A lesson program is short by nature, so this
  * only guards against a pathological one crowding out the rest of the context.
  */
 const programMaxLength = 20000
 
 /**
- * Silence a provider while the course is being previewed. The Course Editor stays mounted through a preview, but
+ * Silence a provider while the lesson is being previewed. The Lesson Editor stays mounted through a preview, but
  * the Copilot there belongs to the learner's session, which must see what a learner would and nothing of the author's.
  */
 function whileAuthoring(isAuthoring: WatchSource<boolean>, provider: ICopilotContextProvider): ICopilotContextProvider {
@@ -23,7 +23,7 @@ function whileAuthoring(isAuthoring: WatchSource<boolean>, provider: ICopilotCon
   }
 }
 
-class CourseContextProvider implements ICopilotContextProvider {
+class LessonContextProvider implements ICopilotContextProvider {
   constructor(private project: WatchSource<PlaygroundLessonProject>) {}
 
   provideContext(): string {
@@ -31,29 +31,29 @@ class CourseContextProvider implements ICopilotContextProvider {
     const config = project.config
     const videos = project.videos.length === 0 ? 'None' : project.videos.map((video) => video.name).join(', ')
     const copilotContext = config.copilotContext.trim()
-    return `# Current course
-The user is authoring the Playground Course "${project.metadata.displayName || project.name}" (course ${project.metadata.id}). \
-They are the course author: the Course Editor edits the course itself, not a learner's attempt at it.
+    return `# Current lesson
+The user is authoring the Playground Lesson "${project.metadata.displayName || project.name}" (lesson ${project.metadata.id}). \
+They are the lesson author: the Lesson Editor edits the lesson itself, not a learner's attempt at it.
 Embedded project: type ${config.project.type}, root \`${config.project.root}\`.
-Where the learner's editor opens when the course starts: ${config.inEditorPath === '' ? 'not set' : `\`${config.inEditorPath}\``}.
-Instructions this course gives the learner's own Copilot: ${copilotContext === '' ? 'none yet' : JSON.stringify(copilotContext)}.
-Videos the course program can play by name: ${videos}.`
+Where the learner's editor opens when the lesson starts: ${config.inEditorPath === '' ? 'not set' : `\`${config.inEditorPath}\``}.
+Instructions this lesson gives the learner's own Copilot: ${copilotContext === '' ? 'none yet' : JSON.stringify(copilotContext)}.
+Videos the lesson program can play by name: ${videos}.`
   }
 }
 
-/** The course program is what the author actually writes, so it is given in full rather than sampled around a cursor. */
-class CourseProgramContextProvider implements ICopilotContextProvider {
+/** The lesson program is what the author actually writes, so it is given in full rather than sampled around a cursor. */
+class LessonProgramContextProvider implements ICopilotContextProvider {
   constructor(private project: WatchSource<PlaygroundLessonProject>) {}
 
   provideContext(): string {
-    const code = toValue(this.project).courseCode
+    const code = toValue(this.project).lessonCode
     if (code.trim() === '')
-      return `# Course program
-The course program (\`main_course.gox\`) is still empty.`
+      return `# Lesson program
+The lesson program (\`main_lesson.gox\`) is still empty.`
     const shown = code.length > programMaxLength ? code.slice(0, programMaxLength) : code
     const note = shown.length < code.length ? ` (first ${programMaxLength} characters of ${code.length})` : ''
-    return `# Course program
-The course program (\`main_course.gox\`) as it stands now, including unsaved edits${note}:
+    return `# Lesson program
+The lesson program (\`main_lesson.gox\`) as it stands now, including unsaved edits${note}:
 ${JSON.stringify(shown)}`
   }
 }
@@ -64,30 +64,30 @@ class OpenViewContextProvider implements ICopilotContextProvider {
   provideContext(): string {
     const open = toValue(this.open)
     switch (open.view) {
-      case 'course':
+      case 'lesson':
         return `# Open view
-The author is looking at the course settings.`
+The author is looking at the lesson settings.`
       case 'project':
         return `# Open view
-The author is working inside the embedded project, which the learner will edit during the course.`
+The author is working inside the embedded project, which the learner will edit during the lesson.`
       case 'videos':
         return `# Open view
-The author is looking at the course's videos, which the course program plays by name.`
+The author is looking at the lesson's videos, which the lesson program plays by name.`
       case 'images':
         return `# Open view
-The author is looking at the course's pictures.`
+The author is looking at the lesson's pictures.`
       case 'program':
         return `# Open view
-The author is editing the course program.`
+The author is editing the lesson program.`
     }
   }
 }
 
-/** Tell Copilot about the course being authored and preload the course-authoring skill, for the calling scope. */
-export function useCourseEditorCopilot(
+/** Tell Copilot about the lesson being authored and preload the lesson-authoring skill, for the calling scope. */
+export function useLessonEditorCopilot(
   project: WatchSource<PlaygroundLessonProject>,
   open: WatchSource<OpenView>,
-  /** Providers are available while a course is loaded and being edited. */
+  /** Providers are available while a lesson is loaded and being edited. */
   isAuthoring: WatchSource<boolean>
 ): void {
   const d = new Disposable()
@@ -96,10 +96,10 @@ export function useCourseEditorCopilot(
   const copilot = useCopilot()
 
   for (const provider of [
-    new CourseContextProvider(project),
-    new CourseProgramContextProvider(project),
+    new LessonContextProvider(project),
+    new LessonProgramContextProvider(project),
     new OpenViewContextProvider(open),
-    { providePreloadSkills: () => [skillTutorialCourse] }
+    { providePreloadSkills: () => [skillTutorialLesson] }
   ]) {
     d.addDisposer(copilot.registerContextProvider(whileAuthoring(isAuthoring, provider)))
   }

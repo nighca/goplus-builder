@@ -6,11 +6,11 @@ import { readVideoDimensions } from '@/utils/video'
 import { createI18n } from '@/utils/i18n'
 import { Cancelled } from '@/utils/exception'
 import { fromConfig, fromText, type Files } from '@/models/common/file'
-import { mainCourseFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
+import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { Video } from '@/models/playground-lesson/video'
 import { History } from '@/components/editor/common/history'
-import type { ResourceView } from './course-views'
-import CourseProjectResourceGrid from './CourseProjectResourceGrid.vue'
+import type { ResourceView } from './lesson-views'
+import LessonProjectResourceGrid from './LessonProjectResourceGrid.vue'
 
 const { mocks } = vi.hoisted(() => ({
   mocks: {
@@ -61,7 +61,7 @@ function makeFiles(): Files {
       inEditorPath: '',
       copilotContext: ''
     }),
-    [mainCourseFilePath]: fromText(mainCourseFilePath, 'onStart => {}'),
+    [mainLessonFilePath]: fromText(mainLessonFilePath, 'onStart => {}'),
     'project/assets/index.json': fromConfig('index.json', {}),
     'assets/videos/step-to/index.json': fromConfig('index.json', { path: 'step-to.mp4', builder_id: 'step-to-id' }),
     'assets/videos/step-to/step-to.mp4': fromText('step-to.mp4', 'video'),
@@ -70,8 +70,8 @@ function makeFiles(): Files {
   }
 }
 
-/** The project and the history the Course Editor gives the page. */
-async function makeCourse() {
+/** The project and the history the Lesson Editor gives the page. */
+async function makeLesson() {
   const project = new PlaygroundLessonProject()
   await project.loadFiles(makeFiles())
   const history = new History(project)
@@ -79,7 +79,7 @@ async function makeCourse() {
 }
 
 const CardStub = defineComponent({
-  name: 'CourseProjectResourceCard',
+  name: 'LessonProjectResourceCard',
   props: { resource: { type: Object, required: true } },
   emits: ['preview', 'rename', 'remove'],
   render: () => null
@@ -94,15 +94,15 @@ const ButtonStub = defineComponent({
 })
 
 async function mountGrid(view: ResourceView) {
-  const { project, history } = await makeCourse()
+  const { project, history } = await makeLesson()
   // Rendered by a parent, as in the editor: test utils would walk the props given to `mount` and loop on the project,
   // which its resources point back at.
-  const Page = defineComponent(() => () => h(CourseProjectResourceGrid, { project, view, history }))
+  const Page = defineComponent(() => () => h(LessonProjectResourceGrid, { project, view, history }))
   const wrapper = mount(Page, {
     global: {
       plugins: [createI18n({ lang: 'en' })],
       directives: { radar: {} },
-      stubs: { CourseProjectResourceCard: CardStub, UIButton: ButtonStub, UIEmpty: true }
+      stubs: { LessonProjectResourceCard: CardStub, UIButton: ButtonStub, UIEmpty: true }
     }
   })
   /** The card of the resource named `name`. */
@@ -122,7 +122,7 @@ function nativeFiles(...names: string[]) {
   return names.map((name) => new File(['content'], name))
 }
 
-describe('CourseProjectResourceGrid', () => {
+describe('LessonProjectResourceGrid', () => {
   beforeEach(() => {
     mocks.selectFiles.mockReset()
     mocks.confirm.mockReset()
@@ -137,7 +137,7 @@ describe('CourseProjectResourceGrid', () => {
     await wrapper.find('button').trigger('click')
     await flushPromises()
 
-    // A name the course already uses is made unique rather than replacing the video that has it.
+    // A name the lesson already uses is made unique rather than replacing the video that has it.
     expect(project.videos.map((v) => v.name).sort()).toEqual(['intro', 'step-to', 'step-to2'])
     expect(cardNames()).toEqual(['intro', 'step-to', 'step-to2'])
     expect(project.videos.find((v) => v.name === 'intro')?.aspectRatio).toBe(4 / 3)
@@ -163,7 +163,7 @@ describe('CourseProjectResourceGrid', () => {
     expect(history.getUndoAction()?.name.en).toBe('Add images')
   })
 
-  it('keeps files picked after the page is gone out of the course', async () => {
+  it('keeps files picked after the page is gone out of the lesson', async () => {
     const { wrapper, project, history } = await mountGrid('videos')
     let pick!: (files: File[]) => void
     mocks.selectFiles.mockReturnValue(new Promise((resolve) => (pick = resolve)))
@@ -223,7 +223,7 @@ describe('CourseProjectResourceGrid', () => {
     await flushPromises()
 
     expect(mocks.modals).toEqual([
-      { name: 'CourseProjectResourcePreviewModal', props: { resource: project.videos[0] } }
+      { name: 'LessonProjectResourcePreviewModal', props: { resource: project.videos[0] } }
     ])
   })
 })

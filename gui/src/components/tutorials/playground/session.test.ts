@@ -7,7 +7,7 @@ import { createReadinessScope } from '@/utils/readiness'
 import { ProgressReporter } from '@/utils/progress'
 import { DefaultException } from '@/utils/exception'
 import { Sprite } from '@/models/game/sprite'
-import { mainCourseFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
+import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { CodeEditor } from '@/components/editor/game/spx-code-editor'
 import { type CopilotRound, type Topic } from '@/components/copilot/copilot'
 import { Runtime, RuntimeOutputKind } from '@/components/editor/game/runtime'
@@ -52,9 +52,9 @@ function makeProject() {
   project.config = {
     project: { type: 'spx', root: 'project' },
     inEditorPath: '/sprites/Bird/code',
-    copilotContext: 'Help with this Course'
+    copilotContext: 'Help with this Lesson'
   }
-  project.setCourseCode('onStart => { complete }')
+  project.setLessonCode('onStart => { complete }')
   return project
 }
 
@@ -163,17 +163,17 @@ describe('PlaygroundLessonSession', () => {
     executorMocks.instances.length = 0
   })
 
-  it('starts one Playground Copilot session and the main Course program', async () => {
+  it('starts one Playground Copilot session and the main Lesson program', async () => {
     const harness = makeHarness()
 
     await harness.lessonSession.start()
 
     expect(harness.copilot.startSession).toHaveBeenCalledOnce()
     expect(harness.copilot.startSession).toHaveBeenCalledWith(
-      getPlaygroundCopilotTopic({ title: 'Build a game', copilotContext: 'Help with this Course' })
+      getPlaygroundCopilotTopic({ title: 'Build a game', copilotContext: 'Help with this Lesson' })
     )
     expect(harness.executor.run).toHaveBeenCalledWith({
-      [mainCourseFilePath]: 'onStart => { complete }'
+      [mainLessonFilePath]: 'onStart => { complete }'
     })
   })
 
@@ -402,7 +402,7 @@ describe('PlaygroundLessonSession', () => {
     harness.editorRuntime.addOutput({ kind: RuntimeOutputKind.Log, time: 1, message: 'queued' })
     harness.editorRuntime.emit('didExit', 0)
     if (outcome === 'completion') {
-      await harness.getExecutorOptions().framework!.capabilities.course_complete(null)
+      await harness.getExecutorOptions().framework!.capabilities.lesson_complete(null)
     } else {
       harness.getExecutorOptions().onExit('error')
     }
@@ -447,7 +447,7 @@ describe('PlaygroundLessonSession', () => {
     harness.lessonSession.on('completed', completed)
     await harness.lessonSession.start()
     harness.copilot.generateTextResponse.mockRejectedValueOnce(new Error('quota exceeded'))
-    const { copilot_generateText: generateText, course_completeWith: completeWith } =
+    const { copilot_generateText: generateText, lesson_completeWith: completeWith } =
       harness.getExecutorOptions().framework?.capabilities ?? {}
     if (generateText == null || completeWith == null) throw new Error('capabilities not found')
 
@@ -465,8 +465,8 @@ describe('PlaygroundLessonSession', () => {
     const completed = vi.fn()
     harness.lessonSession.on('completed', completed)
     await harness.lessonSession.start()
-    const completeWith = harness.getExecutorOptions().framework?.capabilities.course_completeWith
-    if (completeWith == null) throw new Error('course_completeWith capability not found')
+    const completeWith = harness.getExecutorOptions().framework?.capabilities.lesson_completeWith
+    if (completeWith == null) throw new Error('lesson_completeWith capability not found')
 
     await completeWith({ content: 'Nice work' })
 
@@ -482,7 +482,7 @@ describe('PlaygroundLessonSession', () => {
     expect(harness.copilot.endCurrentSession).toHaveBeenCalledOnce()
   })
 
-  it('forwards Spotlight requests to the course presentation', async () => {
+  it('forwards Spotlight requests to the lesson presentation', async () => {
     const harness = makeHarness()
     const reveal = harness.getExecutorOptions().framework?.capabilities.spotlight_reveal
     if (reveal == null) throw new Error('spotlight_reveal capability not found')
@@ -563,9 +563,9 @@ describe('PlaygroundLessonSession', () => {
   it('forwards presentation pages and explicit action labels', async () => {
     const harness = makeHarness()
     const capabilities = harness.getExecutorOptions().framework!.capabilities
-    await capabilities.course_showPrelude({ messages: ['First', 'Second'], buttonText: 'Next' })
-    await capabilities.course_showMessage({ content: 'Hint', buttonText: 'Continue reading' })
-    await capabilities.course_showVideo({ videoName: 'intro', buttonText: 'Start' })
+    await capabilities.lesson_showPrelude({ messages: ['First', 'Second'], buttonText: 'Next' })
+    await capabilities.lesson_showMessage({ content: 'Hint', buttonText: 'Continue reading' })
+    await capabilities.lesson_showVideo({ videoName: 'intro', buttonText: 'Start' })
     expect(harness.presentation.showPrelude).toHaveBeenCalledWith(['First', 'Second'], {
       buttonText: 'Next',
       signal: expect.any(AbortSignal)
@@ -595,14 +595,14 @@ describe('PlaygroundLessonSession', () => {
         )
     )
     const capabilities = harness.getExecutorOptions().framework!.capabilities
-    const prelude = capabilities.course_showPrelude({ messages: ['Opening'], buttonText: null })
-    const message = capabilities.course_showMessage({ content: 'Hint', buttonText: null })
+    const prelude = capabilities.lesson_showPrelude({ messages: ['Opening'], buttonText: null })
+    const message = capabilities.lesson_showMessage({ content: 'Hint', buttonText: null })
     expect(harness.presentation.showPrelude).toHaveBeenCalledOnce()
     expect(harness.presentation.showMessage).toHaveBeenCalledOnce()
     const cancelled = Promise.allSettled([prelude, message])
-    await capabilities.course_complete(null)
+    await capabilities.lesson_complete(null)
     expect((await cancelled).map((result) => result.status)).toEqual(['rejected', 'rejected'])
-    await expect(capabilities.course_showVideo({ videoName: 'step-to', buttonText: null })).rejects.toThrow('cancelled')
+    await expect(capabilities.lesson_showVideo({ videoName: 'step-to', buttonText: null })).rejects.toThrow('cancelled')
     expect(harness.presentation.showVideo).not.toHaveBeenCalled()
   })
 
@@ -616,7 +616,7 @@ describe('PlaygroundLessonSession', () => {
     )
     const call = harness
       .getExecutorOptions()
-      .framework!.capabilities.course_showVideo({ videoName: 'step-to', buttonText: null })
+      .framework!.capabilities.lesson_showVideo({ videoName: 'step-to', buttonText: null })
     expect(harness.presentation.showVideo).toHaveBeenCalledWith('step-to', {
       buttonText: null,
       signal: expect.any(AbortSignal)
@@ -632,7 +632,7 @@ describe('PlaygroundLessonSession', () => {
     const failed = vi.fn()
     harness.lessonSession.on('completed', completed)
     harness.lessonSession.on('failed', failed)
-    await harness.getExecutorOptions().framework!.capabilities.course_completeWith({ content: 'Done' })
+    await harness.getExecutorOptions().framework!.capabilities.lesson_completeWith({ content: 'Done' })
     harness.getExecutorOptions().onError?.('runtime', 'Presentation cancelled')
     harness.getExecutorOptions().onExit?.('error')
     expect(completed).toHaveBeenCalledWith({ feedback: 'Done' })
@@ -645,8 +645,8 @@ describe('PlaygroundLessonSession', () => {
     const completed = vi.fn()
     harness.lessonSession.on('completed', completed)
     const capabilities = harness.getExecutorOptions().framework!.capabilities
-    await capabilities.course_completeWith({ content: 'First' })
-    await capabilities.course_completeWith({ content: 'Second' })
+    await capabilities.lesson_completeWith({ content: 'First' })
+    await capabilities.lesson_completeWith({ content: 'Second' })
     harness.editorRuntime.emit('didExit', 0)
     await nextTick()
     await Promise.resolve()
@@ -667,7 +667,7 @@ describe('PlaygroundLessonSession', () => {
     const capabilities = harness.getExecutorOptions().framework!.capabilities
     const text = capabilities.copilot_generateText({ content: 'Text' })
     const cancelled = expect(text).rejects.toThrow('cancelled')
-    await capabilities.course_complete(null)
+    await capabilities.lesson_complete(null)
     await cancelled
     expect(harness.lessonSession.isDisposed).toBe(false)
   })
@@ -677,7 +677,7 @@ describe('PlaygroundLessonSession', () => {
     const capabilities = harness.getExecutorOptions().framework!.capabilities
     await capabilities.editor_codeEditor_filterAPIs({ apis: ['xgo:preset/spx?Sprite.stepTo'] })
     await capabilities.editor_ruler_enable(null)
-    await capabilities.course_complete(null)
+    await capabilities.lesson_complete(null)
     expect(harness.editorState.setAPIWhitelist).toHaveBeenLastCalledWith(['xgo:preset/spx?Sprite.stepTo'])
     expect(harness.editorState.setRulerEnabled).toHaveBeenLastCalledWith(true)
     harness.lessonSession.dispose()
@@ -722,7 +722,7 @@ describe('PlaygroundLessonSession', () => {
     harness.lessonSession.dispose()
   })
 
-  it('retains a replacement Copilot session when the course session is disposed', async () => {
+  it('retains a replacement Copilot session when the lesson session is disposed', async () => {
     const harness = makeHarness()
     await harness.lessonSession.start()
     const replacement = {}
@@ -752,7 +752,7 @@ describe('PlaygroundLessonSession', () => {
     harness.lessonSession.on('completed', completed)
     harness.lessonSession.on('failed', failed)
     harness.executor.run.mockImplementationOnce(async () => {
-      await harness.getExecutorOptions().framework!.capabilities.course_complete(null)
+      await harness.getExecutorOptions().framework!.capabilities.lesson_complete(null)
       throw new Error('XGo executor exited: stopped')
     })
     await expect(harness.lessonSession.start()).resolves.toBeUndefined()
@@ -796,14 +796,14 @@ describe('PlaygroundLessonSession', () => {
     expect(progressed).toHaveBeenCalledOnce()
   })
 
-  it('keeps project changes when the course completes after startup', async () => {
+  it('keeps project changes when the lesson completes after startup', async () => {
     const harness = makeHarness()
     await harness.lessonSession.start()
     const capabilities = harness.getExecutorOptions().framework!.capabilities
     await capabilities.lifecycle_started(null)
     harness.editing.dirty = true
 
-    await capabilities.course_complete(null)
+    await capabilities.lesson_complete(null)
 
     expect(harness.editing.resetDirty).toHaveBeenCalledOnce()
     expect(harness.editing.dirty).toBe(true)

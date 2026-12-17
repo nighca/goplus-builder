@@ -4,9 +4,9 @@ import { UIDropdown, UIIcon, UIMenu, UIMenuGroup, UIMenuItem } from '@/component
 
 withDefaults(
   defineProps<{
-    /** In a course divided into units, the other units the course can be moved to. */
+    /** In a course divided into units, the other units the lesson can be moved to. */
     moveTargets?: Array<{ unitIndex: number; label: LocaleMessage }>
-    /** Whether a new unit can start at the course, which is then not the first of its unit. */
+    /** Whether a new unit can start at the lesson, which is then not the first of its unit. */
     canSplit?: boolean
   }>(),
   {
@@ -17,7 +17,7 @@ withDefaults(
 
 const emit = defineEmits<{
   edit: []
-  /** Start a new unit at the course. */
+  /** Start a new unit at the lesson. */
   split: []
   moveToUnit: [unitIndex: number]
   remove: []
@@ -28,7 +28,7 @@ const emit = defineEmits<{
   <UIDropdown trigger="click" placement="bottom-end">
     <template #trigger>
       <div
-        v-radar="{ name: 'course-menu', desc: 'Click to open the actions for the course' }"
+        v-radar="{ name: 'lesson-menu', desc: 'Click to open the actions for the lesson' }"
         class="corner-menu h-8 w-8 cursor-pointer flex items-center justify-center rounded-full bg-grey-100 text-grey-800 transition-all duration-100 hover:bg-primary-main hover:text-grey-100"
         @click.stop.prevent
       >

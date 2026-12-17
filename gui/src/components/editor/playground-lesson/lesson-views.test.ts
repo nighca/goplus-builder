@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { courseViews, getViewPath, resolveView } from './course-views'
+import { lessonViews, getViewPath, resolveView } from './lesson-views'
 
 describe('resolveView', () => {
   it('opens each view at its own path', () => {
-    for (const view of courseViews) {
+    for (const view of lessonViews) {
       const path = getViewPath(view)
       const resolved = resolveView(path)
       expect(resolved.open.view).toBe(view)
@@ -23,7 +23,7 @@ describe('resolveView', () => {
     expect(resolveView(['program', 'extra'])).toEqual({ open: { view: 'program' }, path: ['program'] })
   })
 
-  it('opens the course settings for an unknown view', () => {
-    expect(resolveView(['unknown'])).toEqual({ open: { view: 'course' }, path: [] })
+  it('opens the lesson settings for an unknown view', () => {
+    expect(resolveView(['unknown'])).toEqual({ open: { view: 'lesson' }, path: [] })
   })
 })

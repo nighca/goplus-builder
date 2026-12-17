@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * A resource at full size: a video to play, or a picture to look at. For a video it also gives the line of course
+ * A resource at full size: a video to play, or a picture to look at. For a video it also gives the line of lesson
  * program that plays it, ready to copy, since that is what its name is for.
  */
 import { computed } from 'vue'
@@ -36,7 +36,7 @@ const [imageUrl] = useRenderableImageUrl(() => (isVideo.value ? null : props.res
 
 <template>
   <UIModal
-    :radar="{ name: 'resource-preview-modal', desc: 'Modal showing a video or a picture of the course at full size' }"
+    :radar="{ name: 'resource-preview-modal', desc: 'Modal showing a video or a picture of the lesson at full size' }"
     size="large"
     :style="isVideo ? { width: 'fit-content', maxWidth: 'min(960px, 100%)' } : null"
     :visible="visible"
@@ -48,7 +48,7 @@ const [imageUrl] = useRenderableImageUrl(() => (isVideo.value ? null : props.res
         <UIModalClose @click="emit('cancelled')" />
       </header>
       <div v-if="isVideo" class="flex items-center gap-2 text-sm text-grey-700">
-        {{ $t({ en: 'The course program plays it with', zh: '课程程序这样播放它：' }) }}
+        {{ $t({ en: 'The lesson program plays it with', zh: '程序这样播放它：' }) }}
         <span class="inline-flex items-center gap-1.5 rounded bg-grey-300 py-0.5 pr-1 pl-2">
           <CodeView mode="inline" language="xgo">{{ playCall }}</CodeView>
           <CopyButton :value="playCall" :label="{ en: 'Copy code', zh: '复制代码' }" />
