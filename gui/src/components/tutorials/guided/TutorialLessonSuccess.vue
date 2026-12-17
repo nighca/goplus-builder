@@ -25,19 +25,19 @@ import { onMounted } from 'vue'
 import { useCopilot } from '@/components/copilot/context'
 import { useModal } from '@/components/ui'
 
-import { useGuidedTutorial } from './guided-tutorial'
+import { useTutorial } from '../tutorial'
 
-const tutorial = useGuidedTutorial()
+const tutorial = useTutorial()
 const copilot = useCopilot()
 const open = useModal(TutorialLessonSuccessModal)
 
 onMounted(async () => {
   const currentLesson = tutorial.currentLesson
-  if (currentLesson == null) throw new Error('No lesson in progress')
+  if (currentLesson?.kind !== 'guided') throw new Error('No guided lesson in progress')
   await timeout(500)
-  open({ lesson: currentLesson })
+  open({ lesson: currentLesson, startLesson: (lesson) => tutorial.startLesson(lesson) })
   copilot.close()
-  tutorial.endCurrentLesson()
+  await tutorial.endCurrentLesson()
 })
 </script>
 

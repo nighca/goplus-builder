@@ -11,12 +11,17 @@ import { useCourse } from '@/stores/course'
 import { UIButton, UIError, UIImg, UILoading, UIModal, UIModalClose } from '@/components/ui'
 import { getNextLesson } from '../lesson-navigation'
 
-import { useTutorial, type LessonIdentifier } from '../tutorial'
+import type { LessonIdentifier } from '../tutorial'
 import successImg from '../success.png'
 
 const props = defineProps<{
   visible: boolean
   lesson: LessonIdentifier
+  /**
+   * UIModalProvider renders this modal outside TutorialRoot, where useTutorial() cannot access the tutorial.
+   * The caller must therefore provide the startLesson implementation.
+   */
+  startLesson: (lesson: LessonIdentifier) => Promise<void>
 }>()
 
 const emit = defineEmits<{
@@ -26,7 +31,6 @@ const emit = defineEmits<{
 
 const i18n = useI18n()
 const router = useRouter()
-const tutorial = useTutorial()
 const courseQuery = useCourse(() => props.lesson.courseID)
 
 const lessonTitleQuery = useQuery({
@@ -59,7 +63,7 @@ const { fn: handleStartNextLesson } = useMessageHandle(
     const next = nextLesson.value
     if (next == null) return
     emit('cancelled')
-    await tutorial.startLesson(next)
+    await props.startLesson(next)
   },
   {
     en: 'Failed to learn next lesson',
