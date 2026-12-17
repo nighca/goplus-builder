@@ -78,7 +78,7 @@ describe('Guided Tutorial persistence and identity', () => {
     await tutorial.enterLesson(lessonData, course.id, new AbortController().signal)
     expect(auth.data.value).toBeNull()
     expect(copilot.startSession).toHaveBeenCalledOnce()
-    expect(JSON.parse(sessionStorage.getItem('builder-guided-course-project')!)).toEqual({
+    expect(JSON.parse(sessionStorage.getItem('builder-guided-lesson-project')!)).toEqual({
       __user__: 'alice',
       __value__: { owner: metadata.owner, name: metadata.name, courseID: course.id }
     })
@@ -97,7 +97,7 @@ describe('Guided Tutorial persistence and identity', () => {
     )
     expect(copilot.startSession.mock.lastCall?.[0].description).toContain(`<lesson-id>${metadata.id}</lesson-id>`)
     expect(tutorial.currentLesson).toEqual({ owner: metadata.owner, name: metadata.name, courseID: course.id })
-    expect(JSON.parse(sessionStorage.getItem('builder-guided-course-project')!).__value__).toEqual(
+    expect(JSON.parse(sessionStorage.getItem('builder-guided-lesson-project')!).__value__).toEqual(
       tutorial.currentLesson
     )
     tutorial.endCurrentLesson()
@@ -108,7 +108,7 @@ describe('Guided Tutorial persistence and identity', () => {
     await tutorial.enterLesson(lessonData, course.id, new AbortController().signal)
     tutorial.endCurrentLesson()
     expect(tutorial.currentLesson).toBeNull()
-    expect(sessionStorage.getItem('builder-guided-course-project')).toBeNull()
+    expect(sessionStorage.getItem('builder-guided-lesson-project')).toBeNull()
   })
 
   it('does not restore another account’s lesson', async () => {

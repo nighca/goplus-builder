@@ -292,7 +292,7 @@ describe('course writes', () => {
     // A cancelled request whose implementation ignores its signal must not overwrite the new pair.
     finishFirstCourses([makeLessonProject('b')])
     await flushPromises()
-    expect(query.data.value?.lessons.map((course) => course.id)).toEqual(['c'])
+    expect(query.data.value?.lessons.map((lesson) => lesson.id)).toEqual(['c'])
   })
 
   it.each([QueryMode.BackgroundRefresh, QueryMode.Snapshot])(

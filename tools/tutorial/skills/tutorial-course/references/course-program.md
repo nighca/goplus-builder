@@ -10,7 +10,7 @@ Where this guide and a contract disagree, the contract wins and this guide is ou
 
 ## A first lesson
 
-This is the `main_lesson.gox` of the [example lesson](../../../../../docs/develop/tutorial-v2/example-tutorial-course/):
+Save the program from the [original example](../../../../../docs/develop/tutorial-v2/example-tutorial-course/) as `main_lesson.gox`.
 
 ```go
 onStart => {

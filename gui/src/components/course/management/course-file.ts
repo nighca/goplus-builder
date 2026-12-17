@@ -280,7 +280,7 @@ export async function importCourseFile(
     target != null &&
     !isEqual(
       target.course.lessons,
-      target.lessons.map((course) => stringifyProjectFullName(course.owner, course.name))
+      target.lessons.map((lesson) => stringifyProjectFullName(lesson.owner, lesson.name))
     )
   ) {
     throw new DefaultException({

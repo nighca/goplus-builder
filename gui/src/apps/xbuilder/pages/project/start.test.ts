@@ -88,7 +88,7 @@ describe('lesson start', () => {
     })
     const { router } = await mountPages('/project/alice/old-name/start?course=space')
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/explore'))
-    const stored = JSON.parse(sessionStorage.getItem('builder-guided-course-project')!)
+    const stored = JSON.parse(sessionStorage.getItem('builder-guided-lesson-project')!)
     expect(stored.__value__).toEqual({ owner: 'alice', name: lesson.name, courseID: 'space' })
   })
 
