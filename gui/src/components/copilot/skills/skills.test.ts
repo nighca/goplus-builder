@@ -64,10 +64,13 @@ describe('built-in skill registry', () => {
       description:
         "Guidelines for authoring a Playground Lesson in XBuilder's Lesson Editor, covering what a lesson is made of, how its program drives the learner's session, and how the editor saves it. Use this skill when the task is about writing or changing a lesson, its program, its resources or its settings.",
       instructions: expect.stringContaining('# Authoring a Playground Lesson'),
-      resourcePaths: ['references/course-format.md', 'references/course-program.md']
+      resourcePaths: ['references/lesson-format.md', 'references/lesson-program.md']
     })
-    expect(await registry.loadResource('tutorial-lesson', 'references/course-program.md')).toContain(
+    expect(await registry.loadResource('tutorial-lesson', 'references/lesson-program.md')).toContain(
       '# The lesson program'
+    )
+    expect(await registry.loadResource('tutorial-lesson', 'references/lesson-format.md')).toContain(
+      '# What a lesson is made of'
     )
 
     expect(await registry.load('spx-project')).toEqual({

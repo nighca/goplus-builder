@@ -5,7 +5,7 @@ export const tutorialLessonSkillName = 'tutorial-lesson'
 
 const skillFiles = import.meta.glob<string>('./**/*.md', {
   // Vite's glob base takes a directory path, so use the installed package directory.
-  base: '/node_modules/@xbuilder/tutorial/skills/tutorial-course',
+  base: '/node_modules/@xbuilder/tutorial/skills/tutorial-lesson',
   eager: true,
   query: '?raw',
   import: 'default'

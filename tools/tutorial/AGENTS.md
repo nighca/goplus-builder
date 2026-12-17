@@ -53,7 +53,7 @@ These are the rules of change.
   together. `client_contract_test.go` extracts and compares them automatically
 - The contracts in `docs/develop/tutorial-v2` are the source of truth. Align parameter names and shapes to the
   contract, never to a downstream prototype
-- `skills/tutorial-course/` is the lesson-author guide. The Lesson Editor bundles its Markdown files from
+- `skills/tutorial-lesson/` is the lesson-author guide. The Lesson Editor bundles its Markdown files from
   `@xbuilder/tutorial` as its authoring skill. Any change to the author-facing surface of this package
   (exported methods, events and their payload fields, exported constants and types, `index.json` fields, lesson asset
   conventions) updates it in the same commit and passes the guide compile test in `tools/xgoexec-bundle`
