@@ -158,7 +158,7 @@ func TestExampleLessonsBuild(t *testing.T) {
 // that the snippets a reader copies keep compiling as the framework evolves. A
 // deliberate fragment belongs in a ```text fence, which this test ignores.
 func TestGuideLessonsBuild(t *testing.T) {
-	const dir = "../tutorial/skills/tutorial-course"
+	const dir = "../tutorial/skills/tutorial-lesson"
 	var files []string
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err == nil && !entry.IsDir() && filepath.Ext(path) == ".md" {

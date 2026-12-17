@@ -18,8 +18,8 @@ A lesson is made of four things:
 - **The lesson settings**, which say where the learner's editor opens and what the learner-facing Copilot should
   know about this lesson.
 
-Read `references/course-program.md` before writing or changing program code: it has the API surface, the
-execution model and the XGo details that decide whether a program compiles. Read `references/course-format.md`
+Read `references/lesson-program.md` before writing or changing program code: it has the API surface, the
+execution model and the XGo details that decide whether a program compiles. Read `references/lesson-format.md`
 when the question is about files, resources, settings or saving.
 
 ## How a lesson runs
@@ -49,7 +49,7 @@ the lesson's mistake; see goplus/builder#3419.
 - **Mind how a signal is printed.** A log arrives as printed: `print "done"` delivers `"done"`, but
   `println "done"` delivers `"done\n"`, and `log == "done"` never matches it although nothing on screen shows why.
   Have the project print signals with `print` and compare them as they are; compare a `println` signal with its
-  line break, `log == "done\n"`. See the Editor.Runtime section of `references/course-program.md`.
+  line break, `log == "done\n"`. See the Editor.Runtime section of `references/lesson-program.md`.
 - **Name resources, not paths.** `showVideo "step-to"` addresses the video named `step-to`; the lesson never
   spells out where its file sits.
 - **Keep messages short.** Every `showPrelude`, `showMessage` and `showVideo` blocks the learner until they
@@ -64,7 +64,7 @@ the lesson's mistake; see goplus/builder#3419.
   can still be waiting on Copilot when the next trigger arrives. Create a group at the top level,
   `judging := newRunGroup(CancelPreviousPolicy)`, filter the trigger, then put the work inside `judging.run => { ... }`;
   one group shared by several callbacks makes their judgements cancel each other. `QueuePolicy` queues hints,
-  `SkipPolicy` ignores a signal that repeats every frame. See Run groups in `references/course-program.md`.
+  `SkipPolicy` ignores a signal that repeats every frame. See Run groups in `references/lesson-program.md`.
 - **Plan for generation failing.** `Copilot.generateText` and `generateJSON` return an error when Copilot cannot
   answer. Give every call a fallback, such as `Copilot.generateText(prompt)?:"Well done!"`, so the learner keeps going.
 - **Pause with `wait`, never block.** `wait 2` pauses one callback while the others keep running. `time.Sleep`,
