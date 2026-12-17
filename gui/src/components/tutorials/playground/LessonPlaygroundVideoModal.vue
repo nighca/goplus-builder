@@ -94,7 +94,7 @@ onBeforeUnmount(() => {
         :style="{ aspectRatio: videoAspectRatio, width: `calc(65vh * ${videoAspectRatio})` }"
       >
         <UIError v-if="failed" class="p-6" :retry="load">
-          {{ $t({ en: 'Failed to play the Lesson video', zh: '课程视频播放失败' }) }}
+          {{ $t({ en: 'Failed to play the Lesson video', zh: '视频播放失败' }) }}
         </UIError>
         <UILoading
           v-else-if="loading"

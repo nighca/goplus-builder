@@ -471,7 +471,7 @@ function fail(code: ApiExceptionCode) {
 }
 function mockServer() {
   const projects = new Map<string, ProjectData>()
-  const course = new Map<string, courseAPI.Course>()
+  const courses = new Map<string, courseAPI.Course>()
   let sequence = 100
   function addProject(name: string, fields: Partial<ProjectData> = {}) {
     const project = {
@@ -501,17 +501,17 @@ function mockServer() {
       createdAt: 'before',
       updatedAt: 'before'
     }
-    course.set(row.id, row)
+    courses.set(row.id, row)
     return row
   }
   function detail(id: string): CourseWithLessons {
-    const row = course.get(id)!
+    const row = courses.get(id)!
     const lessons = row.lessons.map((fullName) => projects.get(projectAPI.parseProjectFullName(fullName).project)!)
     return { course: row, lessons }
   }
   function patch(id: string, changes: courseAPI.UpdateCourseParams) {
-    const result = { ...course.get(id)!, ...changes, updatedAt: 'after' }
-    course.set(id, result)
+    const result = { ...courses.get(id)!, ...changes, updatedAt: 'after' }
+    courses.set(id, result)
     return result
   }
   vi.mocked(projectAPI.isProjectNameTaken).mockImplementation(async (_, name) => projects.has(name))
@@ -547,17 +547,17 @@ function mockServer() {
   })
   vi.mocked(courseAPI.addCourse).mockImplementation(async (fields) => {
     const row = { ...addMockCourse(), ...fields }
-    course.set(row.id, row)
+    courses.set(row.id, row)
     return row
   })
-  vi.mocked(courseAPI.getCourse).mockImplementation(async (id) => course.get(id)!)
+  vi.mocked(courseAPI.getCourse).mockImplementation(async (id) => courses.get(id)!)
   vi.mocked(courseAPI.updateCourse).mockImplementation(async (id, fields) => patch(id, fields))
   vi.mocked(courseAPI.deleteCourse).mockImplementation(async (id) => {
-    course.delete(id)
+    courses.delete(id)
   })
   vi.mocked(courseAPI.listSignedInUserCourses).mockImplementation(async () => ({
-    total: course.size,
-    data: [...course.values()]
+    total: courses.size,
+    data: [...courses.values()]
   }))
   vi.mocked(saveFile).mockResolvedValue('saved-cover')
   vi.mocked(saveFiles).mockImplementation(async (files) => ({
@@ -566,7 +566,7 @@ function mockServer() {
     ),
     fileCollectionHash: ''
   }))
-  return { projects, course, addProject, addMockCourse, detail, patch }
+  return { projects, courses, addProject, addMockCourse, detail, patch }
 }
 
 describe('importing a course', () => {
@@ -668,7 +668,7 @@ describe('importing a course', () => {
     vi.mocked(courseAPI.updateCourse).mockRejectedValueOnce(new Error('offline'))
     await expect(importCourseFile(archive(), { ...options, createReleases: true })).rejects.toThrow('offline')
     expect(server.projects.size).toBe(0)
-    expect(server.course.size).toBe(0)
+    expect(server.courses.size).toBe(0)
     await importCourseFile(archive(), options)
     expect([...server.projects.keys()]).toEqual(['course-41-1'])
   })
@@ -713,7 +713,7 @@ describe('importing a course', () => {
     server.patch('41', { title: 'Changed elsewhere' })
     await expect(importCourseFile(archive(), { ...options, target })).rejects.toThrow('destination course changed')
     expect(courseAPI.updateCourse).not.toHaveBeenCalled()
-    expect(server.course.get('41')!.title).toBe('Changed elsewhere')
+    expect(server.courses.get('41')!.title).toBe('Changed elsewhere')
     expect(server.projects.size).toBe(0)
   })
 
@@ -853,7 +853,7 @@ describe('importing a course', () => {
     const onProgress = vi.fn()
     await expect(importCourseFile(file, { ...options, onProgress })).rejects.toThrow('curator/mars')
     expect([...server.projects.keys()]).toEqual(['mars'])
-    expect(server.course.size).toBe(0)
+    expect(server.courses.size).toBe(0)
     expect(onProgress).not.toHaveBeenCalledWith({ step: 'undo', done: 1, total: 1, files: null })
   })
 
@@ -879,7 +879,7 @@ describe('importing a course', () => {
     )
     expect(failure).toBe(ctrl.signal.reason)
     expect(server.projects.size).toBe(0)
-    expect(server.course.size).toBe(0)
+    expect(server.courses.size).toBe(0)
     expect(onProgress).toHaveBeenLastCalledWith({ step: 'undo', done: 1, total: 1, files: null })
   })
 

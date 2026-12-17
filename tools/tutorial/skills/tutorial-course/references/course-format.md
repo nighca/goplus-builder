@@ -11,7 +11,8 @@ assets/videos/<name>/          one video resource: a manifest plus its payload
 assets/images/<name>/          one image resource, same shape (no call addresses images yet)
 ```
 
-The [example lesson](../../../../../docs/develop/tutorial-v2/example-tutorial-course/) is a complete lesson in this layout.
+The [original example](../../../../../docs/develop/tutorial-v2/example-tutorial-course/) uses an older program filename.
+Save its program as `main_lesson.gox` when using it in the Lesson Editor.
 
 ## Settings (`index.json`)
 

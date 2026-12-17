@@ -51,7 +51,7 @@ export class PlaygroundLessonProgram extends Disposable {
       onError: (phase, message) => {
         this.lastError = new DefaultException({
           en: `Lesson failed during ${phase}: ${message}`,
-          zh: `教程课程在${phase}阶段失败：${message}`
+          zh: `本课程序在${phase}阶段失败：${message}`
         })
       },
       onExit: (reason) => this.handleExecutorExit(reason)

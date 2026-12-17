@@ -240,7 +240,7 @@ const changes = computed<LocaleMessage[]>(() => {
   if (target.value == null) {
     sentences.push({
       en: 'A new course and its lesson projects will be created in your account.',
-      zh: '将在你的账号下创建新课程及其中的课程项目。'
+      zh: '将在你的账号下创建新课程及各课对应的项目。'
     })
   } else {
     sentences.push(
@@ -289,7 +289,7 @@ const summary = computed<LocaleMessage | null>(() => {
               {{
                 $t({
                   en: 'Importing this file will delete the following lesson projects.',
-                  zh: `以下 ${target.lessons.length} 个现有课程项目将被删除：`
+                  zh: `将删除以下 ${target.lessons.length} 节课对应的项目：`
                 })
               }}
             </p>

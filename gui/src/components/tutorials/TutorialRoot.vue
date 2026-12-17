@@ -3,7 +3,7 @@ import { useUserSessionStorage } from '@/utils/user-storage'
 import type { LessonIdentifier } from './tutorial'
 
 export function useGuidedTutorialStorage() {
-  return useUserSessionStorage<LessonIdentifier | null>('builder-guided-course-project', null)
+  return useUserSessionStorage<LessonIdentifier | null>('builder-guided-lesson-project', null)
 }
 </script>
 

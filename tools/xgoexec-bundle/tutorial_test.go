@@ -132,13 +132,10 @@ func TestTutorialLessonBuilds(t *testing.T) {
 	buildCourse(t, []byte(lessonSource))
 }
 
-// TestExampleLessonsBuild compiles every example Lesson under docs, keeping
-// the documented examples in step with the framework implementation. The first
-// example used to be written entirely by hand and never compiled, and sat for a
-// long time with a syntax error in it — a paren-less command call cannot be
-// used as an expression. This test stops that happening again.
+// The original examples use main_course.gox. Compile their source as
+// main_lesson.gox, just as we do for lessons imported from V3 archives.
 func TestExampleLessonsBuild(t *testing.T) {
-	lessons, err := filepath.Glob("../../docs/develop/tutorial-v2/example-tutorial-course*/main_lesson.gox")
+	lessons, err := filepath.Glob("../../docs/develop/tutorial-v2/example-tutorial-course*/main_course.gox")
 	if err != nil {
 		t.Fatal(err)
 	}
