@@ -7,7 +7,7 @@ import { GameProject } from './game/project'
 import { GuidedLessonProject } from './guided-lesson/project'
 import { PlaygroundLessonProject } from './playground-lesson/project'
 
-describe('course project models', () => {
+describe('lesson project models', () => {
   it('loads, edits and round-trips a Guided project through the shared project contract', async () => {
     const project = new GuidedLessonProject()
     project.setMetadata({
@@ -15,7 +15,7 @@ describe('course project models', () => {
       name: 'lesson',
       revision: 4,
       displayName: '程序的开关',
-      aiDescription: 'Course summary',
+      aiDescription: 'Lesson summary',
       aiDescriptionHash: 'hash'
     })
     project.setEntrypoint('/editor/curator/Lita-Course-31/sprites/Lita/code')
@@ -44,7 +44,7 @@ describe('course project models', () => {
     await imported.load(decoded)
     expect(imported.metadata).toMatchObject({
       displayName: '程序的开关',
-      aiDescription: 'Course summary',
+      aiDescription: 'Lesson summary',
       aiDescriptionHash: 'hash'
     })
     expect(imported.entrypoint).toBe(project.entrypoint)
@@ -60,7 +60,7 @@ describe('course project models', () => {
         copilotContext: '',
         inEditorPath: ''
       }),
-      'main_course.gox': fromText('main_course.gox', 'playVideo "story%25"'),
+      'main_lesson.gox': fromText('main_lesson.gox', 'playVideo "story%25"'),
       'exercise/assets/index.json': fromConfig('index.json', { fontPreferences: ['default'] }),
       'exercise/main.spx': fromText('main.spx', 'println "Hello"'),
       'assets/images/封面%2F.1/index.json': fromConfig('index.json', { path: 'media/original.svg' }),
@@ -82,10 +82,10 @@ describe('course project models', () => {
     expect(loaded['README.md']).toBeUndefined()
     expect(loaded['exercise/assets/index.json']).toBeDefined()
     expect(await toText(loaded['exercise/main.spx']!)).toBe('println "Hello"')
-    expect(await toText(loaded['main_course.gox']!)).toBe('playVideo "story%25"')
+    expect(await toText(loaded['main_lesson.gox']!)).toBe('playVideo "story%25"')
     const edit = project.project.mutex.runExclusive(async () => {
       await Promise.resolve()
-      project.setCourseCode('playVideo "story%25"\n')
+      project.setLessonCode('playVideo "story%25"\n')
     })
     const exported = await project.export()
     await edit
@@ -96,7 +96,7 @@ describe('course project models', () => {
     expect(decoded.metadata.type).toBe(project.type)
     const imported = new PlaygroundLessonProject()
     await imported.load(decoded)
-    expect(imported.courseCode).toBe('playVideo "story%25"\n')
+    expect(imported.lessonCode).toBe('playVideo "story%25"\n')
     expect(imported.images[0].name).toBe('封面%2F.1')
     expect(imported.videos[0].name).toBe('story%25')
     expect(imported.images[0].file.name).toBe('image.svg')
@@ -119,23 +119,23 @@ describe('course project models', () => {
     expect(project.project.isDisposed).toBe(true)
   })
 
-  it('serializes learner exports with course edits and exports the restored game when queued behind a reload', async () => {
-    const course = new PlaygroundLessonProject()
-    const game = course.project
-    expect(game.mutex).toBe(course.mutex)
+  it('serializes learner exports with lesson edits and exports the restored game when queued behind a reload', async () => {
+    const lesson = new PlaygroundLessonProject()
+    const game = lesson.project
+    expect(game.mutex).toBe(lesson.mutex)
 
-    const edit = course.mutex.runExclusive(() => game.stage.setCode('println "updated"'))
+    const edit = lesson.mutex.runExclusive(() => game.stage.setCode('println "updated"'))
     const exported = await game.export()
     await edit
     expect(await toText(exported.files['main.spx']!)).toBe('println "updated"')
 
-    const reload = course.mutex.runExclusive(() => course.loadFiles(course.exportFiles()))
+    const reload = lesson.mutex.runExclusive(() => lesson.loadFiles(lesson.exportFiles()))
     const queuedExport = game.export()
     await reload
     expect(await toText((await queuedExport).files['main.spx']!)).toBe('println "updated"')
-    expect(course.project).toBe(game)
-    expect(course.project.mutex).toBe(course.mutex)
-    course.dispose()
+    expect(lesson.project).toBe(game)
+    expect(lesson.project.mutex).toBe(lesson.mutex)
+    lesson.dispose()
   })
 
   it('keeps a loaded project intact after an invalid import', async () => {

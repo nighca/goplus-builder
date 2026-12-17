@@ -58,7 +58,7 @@ export function useCourseLessons(courseID: WatchSource<string | null>, options: 
 
 export type CourseWithLessons = {
   course: apis.Course
-  /** Accessible course projects in lesson order. */
+  /** Accessible lesson projects in lesson order. */
   lessons: ProjectData[]
 }
 

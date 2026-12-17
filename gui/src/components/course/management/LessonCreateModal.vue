@@ -13,7 +13,7 @@ import { createDefaultProject } from '@/components/project/game/default-project'
 import { UIButton, UIForm, UIFormItem, UIFormModal, UITextInput, useForm, useMessage } from '@/components/ui'
 import ThumbnailUploader from './ThumbnailUploader.vue'
 import { LessonCreation } from './lesson-creation'
-import { courseProjectTypes } from './kind'
+import { lessonProjectTypes } from './kind'
 
 const props = defineProps<{
   visible: boolean
@@ -94,7 +94,7 @@ const handleSubmit = useMessageHandle(
     const { name, title, thumbnail } = form.value
     const { project } = await m.withLoading(
       creation.run(async () => ({
-        type: courseProjectTypes[props.course.kind],
+        type: lessonProjectTypes[props.course.kind],
         visibility: Visibility.Private,
         name,
         displayName: title,

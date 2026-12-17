@@ -16,7 +16,7 @@ const tutorial = useTutorial()
 const courseID = useRouteQueryParamStr('course', '')
 const signedIn = useSignedIn()
 const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
-usePageTitle(() => ({ en: 'Course', zh: '课程' }))
+usePageTitle(() => ({ en: 'Lesson', zh: '学习' }))
 
 const query = useQueryV2({
   queryFn: async (ctx) => {

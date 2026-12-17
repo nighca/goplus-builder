@@ -28,7 +28,7 @@ vi.mock('./user', () => ({
 
 const apis = vi.hoisted(() => ({
   getCourse: vi.fn(),
-  listCourses: vi.fn(),
+  listLessons: vi.fn(),
   updateCourse: vi.fn(),
   deleteCourse: vi.fn()
 }))
@@ -36,7 +36,7 @@ const apis = vi.hoisted(() => ({
 vi.mock('@/apis/course', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/apis/course')>()),
   getCourse: apis.getCourse,
-  listAllCourseLessons: apis.listCourses,
+  listAllCourseLessons: apis.listLessons,
   updateCourse: apis.updateCourse,
   deleteCourse: apis.deleteCourse
 }))
@@ -45,7 +45,7 @@ function courseKey(courseID: string, username: string | null = 'curator') {
   return ['course', { courseID, username }]
 }
 
-function coursesKey(courseID: string, username: string | null = 'curator') {
+function lessonsKey(courseID: string, username: string | null = 'curator') {
   return ['course-lessons', { courseID, username }]
 }
 
@@ -69,7 +69,7 @@ describe('course writes', () => {
 
   beforeEach(() => {
     queryClient = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })
-    apis.listCourses.mockReset()
+    apis.listLessons.mockReset()
     apis.getCourse.mockReset()
     viewer.value = 'curator'
     apis.updateCourse.mockReset()
@@ -98,7 +98,7 @@ describe('course writes', () => {
 
   it('publishes the saved course and makes a snapshot reader wait for the invalidated list', async () => {
     queryClient.setQueryData(courseKey('40'), makeCourse('40', ['2338']))
-    queryClient.setQueryData(coursesKey('40'), [makeLessonProject('2338')])
+    queryClient.setQueryData(lessonsKey('40'), [makeLessonProject('2338')])
     const after = makeCourse('40', ['2338', '2340'])
     apis.updateCourse.mockResolvedValue(after)
     const updateCourse = withQueryClient(queryClient, () => useUpdateCourse())
@@ -107,17 +107,17 @@ describe('course writes', () => {
 
     expect(queryClient.getQueryData(courseKey('40'))).toEqual(after)
     expect(queryClient.getQueryState(courseKey('40'))?.isInvalidated).toBe(true)
-    expect(queryClient.getQueryState(coursesKey('40'))?.isInvalidated).toBe(true)
-    apis.listCourses.mockResolvedValue([makeLessonProject('2338'), makeLessonProject('2340')])
+    expect(queryClient.getQueryState(lessonsKey('40'))?.isInvalidated).toBe(true)
+    apis.listLessons.mockResolvedValue([makeLessonProject('2338'), makeLessonProject('2340')])
     const lessons = withQueryClient(queryClient, () => useCourseLessons(() => '40', { mode: QueryMode.Snapshot }))
     expect(lessons.isLoading.value).toBe(true)
     await flushPromises()
     expect(lessons.data.value).toEqual([makeLessonProject('2338'), makeLessonProject('2340')])
   })
 
-  it('refreshes the course list of a course a page is showing, which keeps it until the fresh one arrives', async () => {
+  it('refreshes the lesson list of a course a page is showing, which keeps it until the fresh one arrives', async () => {
     let resolveFresh!: (value: unknown) => void
-    apis.listCourses
+    apis.listLessons
       .mockResolvedValueOnce([makeLessonProject('2338')])
       .mockReturnValueOnce(new Promise((resolve) => (resolveFresh = resolve)))
     const lessons = withQueryClient(queryClient, () => useCourseLessons(() => '40'))
@@ -126,7 +126,7 @@ describe('course writes', () => {
     const updateCourse = withQueryClient(queryClient, () => useUpdateCourse())
 
     await updateCourse('40', { lessons: ['curator/2338', 'curator/2340'] })
-    await vi.waitFor(() => expect(apis.listCourses).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(apis.listLessons).toHaveBeenCalledTimes(2))
 
     // Background readers keep the current list until the refresh succeeds.
     expect(lessons.isLoading.value).toBe(false)
@@ -137,54 +137,54 @@ describe('course writes', () => {
 
   it('invalidates a course and list after an uncertain write failure', async () => {
     queryClient.setQueryData(courseKey('40'), makeCourse('40', ['2338']))
-    queryClient.setQueryData(coursesKey('40'), [makeLessonProject('2338')])
+    queryClient.setQueryData(lessonsKey('40'), [makeLessonProject('2338')])
     apis.updateCourse.mockRejectedValue(new Error('timeout'))
     const updateCourse = withQueryClient(queryClient, () => useUpdateCourse())
 
     await expect(updateCourse('40', { lessons: ['curator/2340'] })).rejects.toThrow()
 
     expect(queryClient.getQueryState(courseKey('40'))?.isInvalidated).toBe(true)
-    expect(queryClient.getQueryState(coursesKey('40'))?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(lessonsKey('40'))?.isInvalidated).toBe(true)
   })
 
-  it('invalidates a deleted course and its course list', async () => {
+  it('invalidates a deleted course and its lesson list', async () => {
     queryClient.setQueryData(courseKey('40'), makeCourse('40', ['2338']))
-    queryClient.setQueryData(coursesKey('40'), [makeLessonProject('2338')])
+    queryClient.setQueryData(lessonsKey('40'), [makeLessonProject('2338')])
     apis.deleteCourse.mockResolvedValue(undefined)
     const deleteCourse = withQueryClient(queryClient, () => useDeleteCourse())
 
     await deleteCourse('40')
 
     expect(queryClient.getQueryState(courseKey('40'))?.isInvalidated).toBe(true)
-    expect(queryClient.getQueryState(coursesKey('40'))?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(lessonsKey('40'))?.isInvalidated).toBe(true)
   })
 
   it.each([QueryMode.BackgroundRefresh, QueryMode.BlockingRefresh, QueryMode.Snapshot])(
     'publishes course and lessons as a pair in %s mode',
     async (mode) => {
       const original = makeCourse('40', ['1'])
-      const originalCourses = [makeLessonProject('1')]
+      const originalLessons = [makeLessonProject('1')]
       const updated = makeCourse('40', ['2', '1'])
-      const updatedCourses = [makeLessonProject('2'), makeLessonProject('1')]
+      const updatedLessons = [makeLessonProject('2'), makeLessonProject('1')]
       queryClient.setQueryData(courseKey('40'), original)
-      queryClient.setQueryData(coursesKey('40'), originalCourses)
+      queryClient.setQueryData(lessonsKey('40'), originalLessons)
       let finishCourse!: (course: Course) => void
-      let finishCourses!: (lessons: ProjectData[]) => void
+      let finishLessons!: (lessons: ProjectData[]) => void
       apis.getCourse.mockImplementation(
         () =>
           new Promise((resolve) => {
             finishCourse = resolve
           })
       )
-      apis.listCourses.mockImplementation(
+      apis.listLessons.mockImplementation(
         () =>
           new Promise((resolve) => {
-            finishCourses = resolve
+            finishLessons = resolve
           })
       )
       const query = withQueryClient(queryClient, () => useCourseWithLessons(() => '40', { mode }))
       await flushPromises()
-      expect(query.data.value).toEqual({ course: original, lessons: originalCourses })
+      expect(query.data.value).toEqual({ course: original, lessons: originalLessons })
       apis.updateCourse.mockResolvedValue(updated)
       const update = withQueryClient(queryClient, () => useUpdateCourse())
       await update('40', { lessons: updated.lessons })
@@ -193,29 +193,29 @@ describe('course writes', () => {
         expect(query.data.value).toBeNull()
         expect(query.isLoading.value).toBe(true)
       } else {
-        expect(query.data.value).toEqual({ course: original, lessons: originalCourses })
+        expect(query.data.value).toEqual({ course: original, lessons: originalLessons })
         expect(query.isLoading.value).toBe(false)
       }
       finishCourse(updated)
       await flushPromises()
       expect(query.data.value).toEqual(
-        mode === QueryMode.BlockingRefresh ? null : { course: original, lessons: originalCourses }
+        mode === QueryMode.BlockingRefresh ? null : { course: original, lessons: originalLessons }
       )
-      finishCourses(updatedCourses)
+      finishLessons(updatedLessons)
       await flushPromises()
       expect(query.data.value).toEqual(
         mode === QueryMode.Snapshot
-          ? { course: original, lessons: originalCourses }
-          : { course: updated, lessons: updatedCourses }
+          ? { course: original, lessons: originalLessons }
+          : { course: updated, lessons: updatedLessons }
       )
       if (mode === QueryMode.Snapshot) {
         apis.getCourse.mockResolvedValue(updated)
-        apis.listCourses.mockResolvedValue(updatedCourses)
+        apis.listLessons.mockResolvedValue(updatedLessons)
         query.refetch()
         expect(query.data.value).toBeNull()
         expect(query.isLoading.value).toBe(true)
         await flushPromises()
-        expect(query.data.value).toEqual({ course: updated, lessons: updatedCourses })
+        expect(query.data.value).toEqual({ course: updated, lessons: updatedLessons })
       }
     }
   )
@@ -227,13 +227,13 @@ describe('course writes', () => {
       const course = makeCourse('40', ['1'])
       const lessons = [makeLessonProject('1')]
       queryClient.setQueryData(courseKey('40'), course)
-      queryClient.setQueryData(coursesKey('40'), lessons)
+      queryClient.setQueryData(lessonsKey('40'), lessons)
       const query = withQueryClient(queryClient, () => useCourseWithLessons(() => '40', { mode }))
       await flushPromises()
       apis.getCourse.mockRejectedValueOnce(new Error('offline'))
-      apis.listCourses.mockResolvedValue(lessons)
+      apis.listLessons.mockResolvedValue(lessons)
       const cache = withQueryClient(queryClient, useQueryCache)
-      await Promise.all([cache.invalidate(courseKey('40')), cache.invalidate(coursesKey('40'))])
+      await Promise.all([cache.invalidate(courseKey('40')), cache.invalidate(lessonsKey('40'))])
       await flushPromises()
       expect(query.isLoading.value).toBe(false)
       expect(query.error.value).not.toBeNull()
@@ -255,13 +255,13 @@ describe('course writes', () => {
     queryClient.setDefaultOptions({ queries: { retry: false, gcTime: Infinity } })
     const initial = makeCourse('40', ['a'])
     queryClient.setQueryData(courseKey('40'), initial)
-    queryClient.setQueryData(coursesKey('40'), [makeLessonProject('a')])
+    queryClient.setQueryData(lessonsKey('40'), [makeLessonProject('a')])
     const query = withQueryClient(queryClient, () => useCourseWithLessons(() => '40', { mode: QueryMode.Snapshot }))
     const cache = withQueryClient(queryClient, useQueryCache)
     await flushPromises()
     apis.getCourse.mockResolvedValue(initial)
-    apis.listCourses.mockResolvedValue([makeLessonProject('a')])
-    await Promise.all([cache.invalidate(courseKey('40')), cache.invalidate(coursesKey('40'))])
+    apis.listLessons.mockResolvedValue([makeLessonProject('a')])
+    await Promise.all([cache.invalidate(courseKey('40')), cache.invalidate(lessonsKey('40'))])
     await flushPromises()
 
     let finishFirstCourse!: (course: Course) => void
@@ -272,7 +272,7 @@ describe('course writes', () => {
           finishFirstCourse = resolve
         })
     )
-    apis.listCourses.mockImplementationOnce(
+    apis.listLessons.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           finishFirstCourses = resolve
@@ -283,12 +283,12 @@ describe('course writes', () => {
     finishFirstCourse(makeCourse('40', ['b']))
     await flushPromises()
     apis.getCourse.mockResolvedValue(makeCourse('40', ['c']))
-    apis.listCourses.mockResolvedValue([makeLessonProject('c')])
-    await Promise.all([cache.invalidate(courseKey('40')), cache.invalidate(coursesKey('40'))])
+    apis.listLessons.mockResolvedValue([makeLessonProject('c')])
+    await Promise.all([cache.invalidate(courseKey('40')), cache.invalidate(lessonsKey('40'))])
     await flushPromises()
     expect(query.data.value).toEqual({ course: makeCourse('40', ['c']), lessons: [makeLessonProject('c')] })
     expect(apis.getCourse).toHaveBeenCalledTimes(3)
-    expect(apis.listCourses).toHaveBeenCalledTimes(3)
+    expect(apis.listLessons).toHaveBeenCalledTimes(3)
     // A cancelled request whose implementation ignores its signal must not overwrite the new pair.
     finishFirstCourses([makeLessonProject('b')])
     await flushPromises()
@@ -301,7 +301,7 @@ describe('course writes', () => {
       queryClient.setDefaultOptions({ queries: { retry: false, gcTime: Infinity } })
       const id = ref('A')
       queryClient.setQueryData(courseKey('A'), makeCourse('A', ['a']))
-      queryClient.setQueryData(coursesKey('A'), [makeLessonProject('a')])
+      queryClient.setQueryData(lessonsKey('A'), [makeLessonProject('a')])
       const query = withQueryClient(queryClient, () => useCourseWithLessons(id, { mode }))
       await flushPromises()
       let fail!: (reason: Error) => void
@@ -311,7 +311,7 @@ describe('course writes', () => {
             fail = reject
           })
       )
-      apis.listCourses.mockResolvedValue([makeLessonProject('b')])
+      apis.listLessons.mockResolvedValue([makeLessonProject('b')])
       id.value = 'B'
       await flushPromises()
       expect(query.isLoading.value).toBe(true)
@@ -324,9 +324,9 @@ describe('course writes', () => {
     }
   )
 
-  it('refreshes the shared complete list after a course is deleted', async () => {
+  it('refreshes the shared complete list after a lesson is deleted', async () => {
     let lessons = ['1', '2', '3', '4'].map(makeLessonProject)
-    apis.listCourses.mockImplementation(async () => lessons)
+    apis.listLessons.mockImplementation(async () => lessons)
     const list = withQueryClient(queryClient, () => useCourseLessons(() => '40'))
     await flushPromises()
     expect(list.data.value).toEqual(lessons)
@@ -339,14 +339,14 @@ describe('course writes', () => {
   })
 
   it('keeps private course members out of a guest snapshot when accounts change', async () => {
-    const privateCourse = { ...makeLessonProject('private'), visibility: Visibility.Private }
+    const privateLesson = { ...makeLessonProject('private'), visibility: Visibility.Private }
     const owner = makeCourse('40', ['private'])
     const guest = makeCourse('40', [])
     apis.getCourse.mockResolvedValueOnce(owner).mockResolvedValue(guest)
-    apis.listCourses.mockResolvedValueOnce([privateCourse]).mockResolvedValue([])
+    apis.listLessons.mockResolvedValueOnce([privateLesson]).mockResolvedValue([])
     const query = withQueryClient(queryClient, () => useCourseWithLessons(() => '40', { mode: QueryMode.Snapshot }))
     await flushPromises()
-    expect(query.data.value?.lessons).toEqual([privateCourse])
+    expect(query.data.value?.lessons).toEqual([privateLesson])
     viewer.value = null
     await flushPromises()
     expect(query.data.value).toEqual({ course: guest, lessons: [] })
@@ -359,14 +359,14 @@ describe('course writes', () => {
     expect(query.data.value).toEqual({ course: null, lessons: [] })
   })
 
-  it('invalidates both caches for the owner and other viewers when a course revision changes', () => {
-    const owned = coursesKey('40')
-    const guest = coursesKey('40', null)
+  it('invalidates both caches for the owner and other viewers when a lesson revision changes', () => {
+    const owned = lessonsKey('40')
+    const guest = lessonsKey('40', null)
     const guestCourse = courseKey('40', null)
     const ownedCourse = courseKey('40')
-    const course = makeLessonProject('first')
-    queryClient.setQueryData(owned, [course])
-    queryClient.setQueryData(guest, [course])
+    const lesson = makeLessonProject('first')
+    queryClient.setQueryData(owned, [lesson])
+    queryClient.setQueryData(guest, [lesson])
     queryClient.setQueryData(guestCourse, makeCourse('40', ['first']))
     queryClient.setQueryData(ownedCourse, makeCourse('40', ['first']))
     const changes = withQueryClient(queryClient, useLessonChangesInCourse)

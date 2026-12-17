@@ -34,18 +34,18 @@ function makeCourse(id: string, lessons: string[], units: Course['units'] = []):
   }
 }
 
-const course = { id: '2345', owner: 'curator', name: 'lesson', displayName: 'New course' }
+const lesson = { id: '2345', owner: 'curator', name: 'lesson', displayName: 'New lesson' }
 const params: AddProjectParams = {
   type: ProjectType.GuidedLesson,
   visibility: Visibility.Private,
-  name: course.name,
-  displayName: course.displayName,
+  name: lesson.name,
+  displayName: lesson.displayName,
   thumbnail: 'kodo://bucket/thumbnail',
   files: { 'index.json': 'kodo://bucket/index', 'prompt.md': 'kodo://bucket/prompt' }
 }
 
 beforeEach(() => {
-  addProject.mockReset().mockResolvedValue(course)
+  addProject.mockReset().mockResolvedValue(lesson)
   deleteProject.mockReset().mockResolvedValue(undefined)
   getCourse.mockReset().mockResolvedValue(makeCourse('39', ['curator/intro']))
   updateCourse
@@ -54,27 +54,27 @@ beforeEach(() => {
 })
 
 describe('LessonCreation', () => {
-  it('creates the course and puts it at the end of its course', async () => {
+  it('appends the new lesson to its course', async () => {
     const creation = new LessonCreation('39', updateCourse)
 
     const result = await creation.run(async () => params)
 
     expect(addProject).toHaveBeenCalledWith(params)
     expect(updateCourse).toHaveBeenCalledWith('39', { lessons: ['curator/intro', 'curator/lesson'] })
-    expect(result.project).toBe(course)
+    expect(result.project).toBe(lesson)
     expect(result.course.lessons).toEqual(['curator/intro', 'curator/lesson'])
   })
 
-  it('does not create a second course when only adding it to the course failed', async () => {
+  it('does not create a second lesson when only adding it to the course failed', async () => {
     const creation = new LessonCreation('39', updateCourse)
     const getParams = vi.fn(async () => params)
     updateCourse.mockRejectedValueOnce(new Error('network'))
 
-    // The course exists by now, and the author is told so rather than that creating it failed.
+    // The lesson exists by now, and the author is told so rather than that creating it failed.
     await expect(creation.run(getParams)).rejects.toMatchObject({
       userMessage: { zh: expect.stringContaining('已经创建') }
     })
-    expect(creation.createdProject).toBe(course)
+    expect(creation.createdProject).toBe(lesson)
 
     // Clicking "Create" again only repeats what is left.
     await creation.run(getParams)
@@ -83,7 +83,7 @@ describe('LessonCreation', () => {
     expect(updateCourse).toHaveBeenCalledTimes(2)
   })
 
-  it('starts over when creating the course itself failed', async () => {
+  it('starts over when creating the lesson itself failed', async () => {
     const creation = new LessonCreation('39', updateCourse)
     addProject.mockRejectedValueOnce(new Error('quota'))
 
@@ -95,7 +95,7 @@ describe('LessonCreation', () => {
     expect(addProject).toHaveBeenCalledTimes(2)
   })
 
-  it('deletes a course it could not add to the course when given up', async () => {
+  it('deletes an unassigned lesson on cancellation', async () => {
     const creation = new LessonCreation('39', updateCourse)
     updateCourse.mockRejectedValueOnce(new Error('network'))
     await expect(creation.run(async () => params)).rejects.toBeTruthy()
@@ -106,7 +106,7 @@ describe('LessonCreation', () => {
     expect(creation.createdProject).toBeNull()
   })
 
-  it('keeps a course that is in its course when given up', async () => {
+  it('keeps a lesson already added to the course on cancellation', async () => {
     const creation = new LessonCreation('39', updateCourse)
     await creation.run(async () => params)
 
@@ -117,7 +117,7 @@ describe('LessonCreation', () => {
 })
 
 describe('appendLessonToCourse', () => {
-  it('adds a course to the course as it is now, and touches nothing but its course list', async () => {
+  it('appends to the latest lesson list without changing other course fields', async () => {
     // Someone added practice after the page was loaded; the list the page saw would have dropped it.
     getCourse.mockResolvedValue(makeCourse('39', ['curator/intro', 'curator/practice']))
 
@@ -129,7 +129,7 @@ describe('appendLessonToCourse', () => {
     expect(updated.lessons).toEqual(['curator/intro', 'curator/practice', 'curator/lesson'])
   })
 
-  it('writes nothing when the course is already in the course', async () => {
+  it('writes nothing when the lesson is already in the course', async () => {
     // A retry after a response that never arrived: the first attempt did go through.
     getCourse.mockResolvedValue(makeCourse('39', ['curator/intro', 'curator/lesson']))
 
@@ -146,7 +146,7 @@ describe('appendLessonToCourse', () => {
     ]
     beforeEach(() => getCourse.mockResolvedValue(makeCourse('39', ['curator/intro', 'curator/practice'], units)))
 
-    it('adds a course at the end of the unit it is created in', async () => {
+    it('adds a lesson at the end of the unit it is created in', async () => {
       await appendLessonToCourse('39', 'curator/lesson', updateCourse, 'unit-1')
 
       expect(updateCourse).toHaveBeenCalledWith('39', {
@@ -158,7 +158,7 @@ describe('appendLessonToCourse', () => {
       })
     })
 
-    it('adds a course at the end of the last unit when no unit is given, or the unit is gone', async () => {
+    it('adds a lesson at the end of the last unit when no unit is given, or the unit is gone', async () => {
       await appendLessonToCourse('39', 'curator/lesson', updateCourse)
       await appendLessonToCourse('39', 'curator/lesson', updateCourse, 'deleted-unit')
 

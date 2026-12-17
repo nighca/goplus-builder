@@ -3,7 +3,7 @@ import { imgExts } from '@/utils/file'
 
 /**
  * The files each page accepts, by extension: videos in the formats browsers play, pictures in the formats the rest
- * of the editor takes, plus GIF, which a course may use for a short animation.
+ * of the editor takes, plus GIF, which a lesson may use for a short animation.
  */
 const acceptedExts = {
   videos: ['mp4', 'webm', 'mov'],
@@ -13,7 +13,7 @@ const acceptedExts = {
 
 <script setup lang="ts">
 /**
- * The page of one resource type of the course (its videos or its pictures), as a grid of cards. Each file the author
+ * The page of one resource type of the lesson (its videos or its pictures), as a grid of cards. Each file the author
  * adds becomes a resource named after the file.
  */
 import { computed, onUnmounted } from 'vue'
@@ -29,22 +29,22 @@ import type { PlaygroundLessonProject } from '@/models/playground-lesson/project
 import type { History } from '@/components/editor/common/history'
 import RenameModal from '@/components/common/RenameModal.vue'
 import { UIButton, UIEmpty, useConfirmDialog, useModal } from '@/components/ui'
-import CourseProjectResourceCard from './CourseProjectResourceCard.vue'
-import CourseProjectResourcePreviewModal from './CourseProjectResourcePreviewModal.vue'
-import { getViewLabel, type ResourceView } from './course-views'
+import LessonProjectResourceCard from './LessonProjectResourceCard.vue'
+import LessonProjectResourcePreviewModal from './LessonProjectResourcePreviewModal.vue'
+import { getViewLabel, type ResourceView } from './lesson-views'
 
 const props = defineProps<{
   /** The author's working copy of the Tutorial project. */
   project: PlaygroundLessonProject
   /** Which resource view this is; it decides the type, the wording and the files accepted. */
   view: ResourceView
-  /** The course's own history, which records every change made here. */
+  /** The lesson's own history, which records every change made here. */
   history: History
 }>()
 
 const { t } = useI18n()
 const confirm = useConfirmDialog()
-const openPreview = useModal(CourseProjectResourcePreviewModal)
+const openPreview = useModal(LessonProjectResourcePreviewModal)
 const openRename = useModal(RenameModal)
 
 const resources = computed(() =>
@@ -53,7 +53,7 @@ const resources = computed(() =>
   )
 )
 
-// The files an author picks for the page must not land in a course nobody is looking at.
+// The files an author picks for the page must not land in a lesson nobody is looking at.
 let disposed = false
 onUnmounted(() => {
   disposed = true
@@ -109,13 +109,13 @@ const handleRename = useMessageHandle(
         },
         inputTip:
           props.view === 'videos'
-            ? { en: 'The course program plays the video by this name', zh: '课程程序按这个名字播放视频' }
-            : { en: 'The name the picture is kept under in the course', zh: '图片在课程里保存用的名字' },
+            ? { en: 'The lesson program plays the video by this name', zh: '程序按这个名字播放视频' }
+            : { en: 'The name the picture is kept under in the lesson', zh: '图片在本课中的名称' },
         warning:
           props.view === 'videos'
             ? {
-                en: 'The course program refers to videos by name: after renaming, update it to use the new name.',
-                zh: '课程程序按名字引用视频：改名之后，请在课程程序里改用新名字。'
+                en: 'The lesson program refers to videos by name: after renaming, update it to use the new name.',
+                zh: '程序按名字引用视频：改名之后，请在程序里改用新名字。'
               }
             : null
       }
@@ -130,10 +130,10 @@ const handleRemove = useMessageHandle(
       content:
         props.view === 'videos'
           ? t({
-              en: 'The course program plays videos by name: a call that still names this one will no longer find it.',
-              zh: '课程程序按名字播放视频：仍然引用它的地方将找不到它。'
+              en: 'The lesson program plays videos by name: a call that still names this one will no longer find it.',
+              zh: '程序按名字播放视频：仍然引用它的地方将找不到它。'
             })
-          : t({ en: 'It will no longer be kept with the course.', zh: '它将不再随课程保存。' }),
+          : t({ en: 'It will no longer be kept with the lesson.', zh: '它将不再随本课保存。' }),
       confirmText: t({ en: 'Delete', zh: '删除' })
     })
     const name = resource.name
@@ -181,7 +181,7 @@ const handleRemove = useMessageHandle(
       class="m-0 grid list-none gap-4 p-0"
       style="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr))"
     >
-      <CourseProjectResourceCard
+      <LessonProjectResourceCard
         v-for="resource in resources"
         :key="resource.id"
         :resource="resource"

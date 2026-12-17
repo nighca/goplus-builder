@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * One resource on its page, drawn like a course in course management: its picture (for a video, the first frame)
+ * One resource on its page, drawn like a lesson in lesson management: its picture (for a video, the first frame)
  * filling the card, its name along the bottom, and a menu in the corner that shows on hover.
  */
 import { computed } from 'vue'

@@ -24,17 +24,17 @@ vi.mock('@/components/ui', () => ({
   UIModalClose: { template: '<button>Close</button>' }
 }))
 
-describe('Guided course completion', () => {
+describe('Guided lesson completion', () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   afterEach(() => client.clear())
 
-  it('shows completion for the last course with its project title', async () => {
-    mocks.course.mockResolvedValue({ id: 'course', lessons: ['alice/course'] })
+  it('shows completion for the last lesson with its project title', async () => {
+    mocks.course.mockResolvedValue({ id: 'course', lessons: ['alice/lesson'] })
     mocks.getProject.mockResolvedValue({ displayName: 'First lesson' })
     const wrapper = mount(TutorialLessonSuccessModal, {
       props: {
         visible: true,
-        lesson: { courseID: 'course', owner: 'alice', name: 'course' }
+        lesson: { courseID: 'course', owner: 'alice', name: 'lesson' }
       },
       global: {
         plugins: [[VueQueryPlugin, { queryClient: client }], createI18n({ lang: 'en' })],
@@ -43,7 +43,7 @@ describe('Guided course completion', () => {
     })
     try {
       await flushPromises()
-      expect(mocks.getProject).toHaveBeenCalledWith('alice', 'course', expect.any(AbortSignal))
+      expect(mocks.getProject).toHaveBeenCalledWith('alice', 'lesson', expect.any(AbortSignal))
       expect(wrapper.text()).toContain('First lesson lesson completed')
       expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Close', 'Browse courses'])
     } finally {
@@ -51,7 +51,7 @@ describe('Guided course completion', () => {
     }
   })
 
-  it('follows course title and order changes after the Guided session ends', async () => {
+  it('follows lesson title and order changes after the Guided session ends', async () => {
     const project = { owner: 'alice', name: 'lesson-1' }
     const newNext = { owner: 'alice', name: 'new-next-project' }
     mocks.course.mockResolvedValue({ id: 'course', lessons: ['alice/lesson-1', 'alice/old-next-project'] })

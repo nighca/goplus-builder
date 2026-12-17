@@ -5,15 +5,15 @@ import { useI18n } from '@/utils/i18n'
 import { useChildrenWithDefault } from '@/utils/vnode'
 import { useGuidedTutorial } from './guided-tutorial'
 
-export const tagName = 'tutorial-course-exit-link'
+export const tagName = 'tutorial-lesson-exit-link'
 
 export const isRaw = false
 
-export const description = 'Link to exit the current tutorial course.'
+export const description = 'Link to exit the current tutorial lesson.'
 
-export const detailedDescription = `Link to exit the current tutorial course. By clicking on the link, \
-the user will exit learning of the current course. For example, \
-<tutorial-course-exit-link>Exit Course</tutorial-course-exit-link> will create such a link with text "Exit Course".`
+export const detailedDescription = `Link to exit the current tutorial lesson. By clicking on the link, \
+the user will exit learning of the current lesson. For example, \
+<tutorial-lesson-exit-link>Exit Lesson</tutorial-lesson-exit-link> will create such a link with text "Exit Lesson".`
 
 export const attributes = z.object({})
 

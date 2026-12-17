@@ -4,7 +4,7 @@ import { defineComponent, h, ref, shallowRef } from 'vue'
 import { createI18n } from '@/utils/i18n'
 import { createReadinessScope, ReadinessProvider } from '@/utils/readiness'
 import { fromConfig, fromText } from '@/models/common/file'
-import { mainCourseFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
+import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import {
   getTextDocumentId,
   loadMonaco,
@@ -15,7 +15,7 @@ import {
 } from '@/components/xgo-code-editor'
 import type { MainMessage, WorkerMessage } from '@/components/xgo-code-editor/lsp/worker'
 import { History } from '@/components/editor/common/history'
-import { useCourseCodeEditor } from './code-editor'
+import { useLessonCodeEditor } from './code-editor'
 
 vi.mock('@/components/xgo-code-editor/monaco', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -30,18 +30,18 @@ async function createProject() {
       inEditorPath: '',
       copilotContext: ''
     }),
-    [mainCourseFilePath]: fromText(mainCourseFilePath, 'onStart => {}')
+    [mainLessonFilePath]: fromText(mainLessonFilePath, 'onStart => {}')
   })
   return project
 }
 
-describe('Course Code Editor session', () => {
+describe('Lesson Code Editor session', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
 
-  it('retains the code editor across views and preview and replaces it when the course changes', async () => {
+  it('retains the code editor across views and preview and replaces it when the lesson changes', async () => {
     const project = await createProject()
     const session = shallowRef({ project, history: new History(project) })
     const modelDispose = vi.fn()
@@ -84,9 +84,9 @@ describe('Course Code Editor session', () => {
       useProvideCodeEditor(() => previewEditor, { appWide: false })
       return () => h(Consumer)
     })
-    let query!: ReturnType<typeof useCourseCodeEditor>
+    let query!: ReturnType<typeof useLessonCodeEditor>
     const Host = defineComponent(() => {
-      query = useCourseCodeEditor(() => session.value)
+      query = useLessonCodeEditor(() => session.value)
       return () =>
         query.data.value == null ? null : view.value === 'preview' ? h(Preview) : h(Consumer, { key: view.value })
     })
@@ -106,7 +106,7 @@ describe('Course Code Editor session', () => {
     await flushPromises()
     expect(readiness.ready.value).toBe(true)
     const editor = query.data.value!
-    const documentId = getTextDocumentId(mainCourseFilePath)
+    const documentId = getTextDocumentId(mainLessonFilePath)
     const document = editor.getTextDocument(documentId)
     expect(seen.at(-1)).toBe(editor)
 
@@ -116,10 +116,10 @@ describe('Course Code Editor session', () => {
     view.value = 'preview'
     await flushPromises()
     expect(seen.at(-1)).toBe(previewEditor)
-    project.setCourseCode('onStart => { showMessage "current" }')
+    project.setLessonCode('onStart => { showMessage "current" }')
     await flushPromises()
     const files = sent.filter((message) => message.type === 'files')
-    expect(new TextDecoder().decode(files.at(-1)!.files[mainCourseFilePath]!.content)).toContain('current')
+    expect(new TextDecoder().decode(files.at(-1)!.files[mainLessonFilePath]!.content)).toContain('current')
     await vi.waitFor(() => expect(document!.getValue()).toContain('current'))
     expect(query.data.value).toBe(editor)
     expect(editor.isDisposed).toBe(false)
@@ -131,7 +131,7 @@ describe('Course Code Editor session', () => {
     expect(editor.getTextDocument(documentId)).toBe(document)
 
     const nextProject = await createProject()
-    nextProject.setCourseCode('onStart => { showMessage "next" }')
+    nextProject.setLessonCode('onStart => { showMessage "next" }')
     session.value = { project: nextProject, history: new History(nextProject) }
     await flushPromises()
     expect(editor.isDisposed).toBe(true)
@@ -147,7 +147,7 @@ describe('Course Code Editor session', () => {
     nextProject.dispose()
   })
 
-  it('does not create a language server when loading finishes after the Course Editor has left', async () => {
+  it('does not create a language server when loading finishes after the Lesson Editor has left', async () => {
     const project = await createProject()
     let finishLoading!: (monaco: Monaco) => void
     vi.mocked(loadMonaco).mockReturnValue(
@@ -157,11 +157,11 @@ describe('Course Code Editor session', () => {
     )
     const worker = vi.fn()
     vi.stubGlobal('Worker', worker)
-    let query!: ReturnType<typeof useCourseCodeEditor>
+    let query!: ReturnType<typeof useLessonCodeEditor>
     const wrapper = mount(
       defineComponent(() => {
         const history = new History(project)
-        query = useCourseCodeEditor(() => ({ project, history }))
+        query = useLessonCodeEditor(() => ({ project, history }))
         return () => null
       }),
       { global: { plugins: [createI18n({ lang: 'en' })] } }

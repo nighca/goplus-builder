@@ -12,11 +12,11 @@ import { useCourse } from '@/stores/course'
 import EditorPageLayout from '@/components/common/EditorPageLayout.vue'
 import { useTutorial } from '@/components/tutorials/tutorial'
 import { UIButton, UICard, UITextInput } from '@/components/ui'
-import CourseProjectEditorNavbar from '../common/course/CourseProjectEditorNavbar.vue'
+import LessonProjectEditorNavbar from '../common/lesson/LessonProjectEditorNavbar.vue'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
 import { useCreateEditing } from '../common/editing'
 import { History } from '../common/history'
-import { useInvalidateCourseLessons } from '../common/course/lesson-editing'
+import { useInvalidateCourseLessons } from '../common/lesson/lesson-editing'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
@@ -55,7 +55,7 @@ const session = sessionQuery.data
 defineExpose({ initQuery: sessionQuery })
 
 const tutorial = useTutorial()
-const course = computed(() => {
+const lesson = computed(() => {
   const current = session.value
   const course = current?.course
   const { owner, name } = current?.project.metadata ?? {}
@@ -65,7 +65,7 @@ const course = computed(() => {
 })
 const { fn: learn, isLoading: isStartingLesson } = useMessageHandle(
   async () => {
-    if (course.value != null) await tutorial.startLesson(course.value)
+    if (lesson.value != null) await tutorial.startLesson(lesson.value)
   },
   { en: 'Failed to start lesson', zh: '开始上课失败' }
 )
@@ -98,7 +98,7 @@ const entrypointError = computed(() =>
 
 <template>
   <EditorPageLayout v-if="session != null" :key="session.project.metadata.id" class="h-full min-h-0">
-    <CourseProjectEditorNavbar
+    <LessonProjectEditorNavbar
       :project="session.project"
       :editing="session.editing"
       :history="session.history"
@@ -106,8 +106,8 @@ const entrypointError = computed(() =>
     >
       <template #actions>
         <UIButton
-          v-if="course != null"
-          v-radar="{ name: 'preview-button', desc: 'Start the Guided course in the learner view' }"
+          v-if="lesson != null"
+          v-radar="{ name: 'preview-button', desc: 'Start the Guided lesson in the learner view' }"
           class="mr-3"
           size="small"
           type="secondary"
@@ -117,7 +117,7 @@ const entrypointError = computed(() =>
           {{ $t({ en: 'Preview', zh: '预览' }) }}
         </UIButton>
       </template>
-    </CourseProjectEditorNavbar>
+    </LessonProjectEditorNavbar>
     <main class="flex min-w-0 flex-[1_1_0] flex-col items-center p-4 pt-2">
       <UICard class="box-border flex w-full max-w-3xl flex-col gap-4 p-5">
         <label class="flex flex-col gap-1 text-sm">

@@ -1,17 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import { copilotMessageContentMaxLength } from '@/apis/copilot'
 import { File, fromText } from '@/models/common/file'
-import instructions from './course-context-instructions.md?raw'
-import { buildCourseCopilotContextPrompt } from './course-context'
+import instructions from './lesson-context-instructions.md?raw'
+import { buildLessonCopilotContextPrompt } from './lesson-context'
 
-describe('buildCourseCopilotContextPrompt', () => {
-  it('includes the editor request, lists files in path order and inlines only course text', async () => {
+describe('buildLessonCopilotContextPrompt', () => {
+  it('includes the editor request, lists files in path order and inlines only lesson text', async () => {
     const loadVideo = vi.fn()
-    const prompt = await buildCourseCopilotContextPrompt(
+    const prompt = await buildLessonCopilotContextPrompt(
       'Moon jump',
       {
         'project/Lita.SPX': fromText('Lita.SPX', 'stepTo Moon'),
-        'main_course.gox': fromText('main_course.gox', 'onStart => { showVideo "intro" }'),
+        'main_lesson.gox': fromText('main_lesson.gox', 'onStart => { showVideo "intro" }'),
         'assets/intro.webm': new File('intro.webm', loadVideo),
         'index.json': fromText('index.json', '{"project":{"root":"project"}}')
       },
@@ -20,12 +20,12 @@ describe('buildCourseCopilotContextPrompt', () => {
 
     expect(prompt).toBe(`${instructions.trim()}
 
-Course title: Moon jump
+Lesson title: Moon jump
 
-Course files:
+Lesson files:
 - assets/intro.webm
 - index.json
-- main_course.gox
+- main_lesson.gox
 - project/Lita.SPX
 
 \`index.json\`:
@@ -33,7 +33,7 @@ Course files:
 {"project":{"root":"project"}}
 \`\`\`
 
-\`main_course.gox\`:
+\`main_lesson.gox\`:
 \`\`\`
 onStart => { showVideo "intro" }
 \`\`\`
@@ -48,7 +48,7 @@ stepTo Moon
 
   it('counts the full message in Unicode code points and accepts the exact limit', async () => {
     const build = (body: string) =>
-      buildCourseCopilotContextPrompt('Moon', { 'notes.md': fromText('notes.md', body) }, new AbortController().signal)
+      buildLessonCopilotContextPrompt('Moon', { 'notes.md': fromText('notes.md', body) }, new AbortController().signal)
     const framingLength = (await build('')).length
     const body = '🌙'.repeat(copilotMessageContentMaxLength - framingLength)
 
@@ -59,7 +59,7 @@ stepTo Moon
   it('stops before loading content when the file list exceeds the limit', async () => {
     const load = vi.fn()
     await expect(
-      buildCourseCopilotContextPrompt(
+      buildLessonCopilotContextPrompt(
         'Moon',
         { ['a'.repeat(copilotMessageContentMaxLength) + '.txt']: new File('notes.txt', load) },
         new AbortController().signal
@@ -71,7 +71,7 @@ stepTo Moon
   it('cancels a pending text file read', async () => {
     const controller = new AbortController()
     const read = vi.fn(() => new Promise<ArrayBuffer>(() => {}))
-    const promise = buildCourseCopilotContextPrompt(
+    const promise = buildLessonCopilotContextPrompt(
       'Moon',
       { 'notes.txt': new File('notes.txt', read) },
       controller.signal

@@ -183,14 +183,14 @@ beforeEach(() => {
   mocks.loadMonaco.mockReset().mockResolvedValue({})
 })
 
-function makeCourseProject(displayName = 'Course') {
+function makeLessonProject(displayName = 'Lesson') {
   const project = new PlaygroundLessonProject()
   project.setMetadata({ displayName })
   return project
 }
 
 function createProjectQueryRet(
-  project: PlaygroundLessonProject | null = makeCourseProject()
+  project: PlaygroundLessonProject | null = makeLessonProject()
 ): QueryRet<PlaygroundLessonProject> {
   return {
     data: shallowRef(project),
@@ -210,7 +210,7 @@ function mountPlayground(queryRet = createProjectQueryRet()) {
   return wrapper
 }
 
-describe('Playground Copilot on course exit', () => {
+describe('Playground Copilot on lesson exit', () => {
   it.each([
     { expanded: false, completed: false, globalActive: false },
     { expanded: true, completed: false, globalActive: false },
@@ -253,7 +253,7 @@ describe('Playground project menu', () => {
       export: vi.fn().mockResolvedValue({ metadata: { name: 'exercise' }, files: {} })
     }
     const wrapper = mountPlayground(
-      createProjectQueryRet({ ...makeCourseProject(), project } as unknown as PlaygroundLessonProject)
+      createProjectQueryRet({ ...makeLessonProject(), project } as unknown as PlaygroundLessonProject)
     )
     await flushPromises()
     const items = wrapper.findAll('nav .menu-item')
@@ -275,7 +275,7 @@ describe('Playground startup rendering', () => {
     await nextTick()
     const before = Number(wrapper.find('[role="status"] .detailed-loading').attributes('data-percentage'))
     expect(before).toBeGreaterThan(0)
-    queryRet.data.value = makeCourseProject()
+    queryRet.data.value = makeLessonProject()
     queryRet.progress.value = { percentage: 1, timeLeft: null, desc: null }
     queryRet.isLoading.value = false
     await flushPromises()
@@ -303,7 +303,7 @@ describe('Playground startup rendering', () => {
     const wrapper = mountPlayground(queryRet)
     await flushPromises()
     queryRet.error.value = new ActionException(new Error('Project unavailable'), {
-      en: 'Failed to load course',
+      en: 'Failed to load lesson',
       zh: '加载课程失败'
     })
     queryRet.isLoading.value = false
@@ -317,7 +317,7 @@ describe('Playground startup rendering', () => {
     })
     await wrapper.find('[role="alert"] button').trigger('click')
     expect(queryRet.refetch).toHaveBeenCalledOnce()
-    queryRet.data.value = makeCourseProject()
+    queryRet.data.value = makeLessonProject()
     queryRet.progress.value = { percentage: 1, timeLeft: null, desc: null }
     queryRet.isLoading.value = false
     await flushPromises()
@@ -403,7 +403,7 @@ describe('Playground startup rendering', () => {
     expect(wrapper.find('.editor').text()).toBe('Ruler: true')
   })
 
-  it('keeps initial configuration covered when the course completes during onStart', async () => {
+  it('keeps initial configuration covered when the lesson completes during onStart', async () => {
     const wrapper = mountPlayground()
     await flushPromises()
     const session = mocks.sessions[0]
@@ -442,7 +442,7 @@ describe('Playground startup rendering', () => {
     expect(wrapper.emitted('lessonRestart')).toEqual([[]])
     wrapper.props('projectQueryRet').isLoading.value = true
     await nextTick()
-    wrapper.props('projectQueryRet').data.value = makeCourseProject('Restarted course')
+    wrapper.props('projectQueryRet').data.value = makeLessonProject('Restarted lesson')
     wrapper.props('projectQueryRet').isLoading.value = false
     await nextTick()
     await flushPromises()
@@ -505,7 +505,7 @@ describe('Playground startup rendering', () => {
   })
 })
 
-describe('Playground course progress', () => {
+describe('Playground lesson progress', () => {
   it('forwards learner project changes made after startup', async () => {
     const wrapper = mountPlayground()
     await flushPromises()

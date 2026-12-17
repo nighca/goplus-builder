@@ -25,7 +25,7 @@ import { PlaygroundLessonSession } from './session'
 
 const props = defineProps<{
   projectQueryRet: QueryRet<PlaygroundLessonProject>
-  /** Navigation scoped to this Course Playground. */
+  /** Navigation scoped to this Lesson Playground. */
   router: IScopedRouter
 }>()
 
@@ -75,7 +75,7 @@ const createEditorState = useCreateGameEditorState(noLocalCache)
 const readiness = useProvideReadiness()
 // TODO: Align the Playground with other editor pages by reusing their page layout and loading overlay,
 // and following their query-based initialization and state management patterns.
-// Query preparation completes when Session is constructed; Course startup continues separately.
+// Query preparation completes when Session is constructed; Lesson startup continues separately.
 const progress = shallowRef<Progress>({ percentage: 0, timeLeft: null, desc: null })
 const progressCollector = new ProgressCollector()
 progressCollector.onProgress((value) => {

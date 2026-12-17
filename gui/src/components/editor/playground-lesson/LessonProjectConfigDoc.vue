@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The course root's document: the course settings stored in `index.json`. */
+/** The lesson root's document: the lesson settings stored in `index.json`. */
 import { computed, onUnmounted } from 'vue'
 import { withTimeout } from '@/utils/disposable'
 import { Cancelled, DefaultException, useMessageHandle } from '@/utils/exception'
@@ -8,12 +8,12 @@ import type { PlaygroundLessonProject } from '@/models/playground-lesson/project
 import { UIButton, UITextInput, useMessage } from '@/components/ui'
 import { useCopilot } from '@/components/copilot/context'
 import type { Action, History } from '@/components/editor/common/history'
-import { buildCourseCopilotContextPrompt } from './copilot/course-context'
+import { buildLessonCopilotContextPrompt } from './copilot/lesson-context'
 
 const props = defineProps<{
   /** The author's working copy of the Tutorial project. */
   project: PlaygroundLessonProject
-  /** The course's own history, which records every change made here. */
+  /** The lesson's own history, which records every change made here. */
   history: History
 }>()
 
@@ -33,14 +33,14 @@ const copilot = useCopilot()
 
 async function generateCopilotContext(signal: AbortSignal) {
   const { metadata, files } = await props.project.export(signal)
-  const prompt = await buildCourseCopilotContextPrompt(metadata.displayName || metadata.name || '', files, signal)
+  const prompt = await buildLessonCopilotContextPrompt(metadata.displayName || metadata.name || '', files, signal)
   const result = await withTimeout(150 * 1000, (signal) => copilot.generateTextResponse(prompt, signal), signal)
   const context = result.trim()
   if (context === '') throw new DefaultException({ en: 'Copilot returned no text', zh: 'Copilot 未返回文本' })
   return context
 }
 
-// Aborted on unmount: the result of a request that outlives this document must never be written into the course.
+// Aborted on unmount: the result of a request that outlives this document must never be written into the lesson.
 let generateController: AbortController | null = null
 
 const handleGenerateCopilotContext = useMessageHandle(
@@ -57,7 +57,7 @@ const handleGenerateCopilotContext = useMessageHandle(
       )
       // Never write a result that arrived after the document was left (belt and braces next to the abort).
       signal.throwIfAborted()
-      // The inputs are disabled while generating, so a changed value means another path edited the course
+      // The inputs are disabled while generating, so a changed value means another path edited the lesson
       // meanwhile; refuse to overwrite it silently.
       if (props.project.config.copilotContext !== contextBefore) {
         throw new DefaultException({
@@ -96,7 +96,7 @@ onUnmounted(() => {
       <UITextInput
         v-radar="{
           name: 'initial-editor-path-input',
-          desc: 'Input for the in-editor path opened when the course starts'
+          desc: 'Input for the in-editor path opened when the lesson starts'
         }"
         :value="project.config.inEditorPath"
         :disabled="generating"
@@ -109,7 +109,7 @@ onUnmounted(() => {
     <label class="flex max-h-[694px] flex-1 flex-col gap-1">
       <span class="text-grey-700">{{ $t({ en: 'Copilot context', zh: 'Copilot 上下文' }) }}</span>
       <UITextInput
-        v-radar="{ name: 'copilot-context-input', desc: 'Input for the course-author-provided Copilot instructions' }"
+        v-radar="{ name: 'copilot-context-input', desc: 'Input for the lesson-author-provided Copilot instructions' }"
         class="flex-1"
         type="textarea"
         :rows="10"
@@ -123,7 +123,7 @@ onUnmounted(() => {
     <UIButton
       v-radar="{
         name: 'generate-copilot-context-button',
-        desc: 'Click to generate the Copilot context from the current course content'
+        desc: 'Click to generate the Copilot context from the current lesson content'
       }"
       type="secondary"
       size="small"

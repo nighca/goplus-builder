@@ -26,7 +26,7 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
 
 <template>
   <li
-    class="course-item group relative w-58 flex-none flex flex-col overflow-hidden rounded-md border border-grey-400 cursor-pointer transition-shadow duration-200 hover:shadow-sm"
+    class="lesson-item group relative w-58 flex-none flex flex-col overflow-hidden rounded-md border border-grey-400 cursor-pointer transition-shadow duration-200 hover:shadow-sm"
     :style="{ height: `${lessonItemHeight}px`, backgroundImage: `url(${stageBgUrl})` }"
   >
     <UIImg class="flex-auto w-full" :src="thumbnailUrl" size="cover" />
@@ -61,7 +61,7 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
   transition: 0.1s;
 }
 
-.course-item:hover .action-section :deep(.corner-menu) {
+.lesson-item:hover .action-section :deep(.corner-menu) {
   visibility: visible;
   opacity: 1;
 }

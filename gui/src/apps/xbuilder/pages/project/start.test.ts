@@ -5,7 +5,7 @@ import * as copilotApis from '@/apis/copilot'
 import * as projectApis from '@/apis/project'
 import { ProjectType } from '@/apis/project'
 
-describe('course start', () => {
+describe('lesson start', () => {
   setupPageTests()
 
   it('starts Guided at the released entrypoint and supplies the released prompt to Copilot', async () => {
@@ -52,7 +52,7 @@ describe('course start', () => {
     )
   })
 
-  it('starts Guided Copilot on the current page when the course has no entrypoint', async () => {
+  it('starts Guided Copilot on the current page when the lesson has no entrypoint', async () => {
     await signIn()
     const project = { ...makeProject('project-first-flight'), type: ProjectType.GuidedLesson }
     vi.mocked(projectApis.getProject).mockResolvedValue({
@@ -73,7 +73,7 @@ describe('course start', () => {
 
   it('stores the current Guided project address and course when starting from an old link', async () => {
     await signIn()
-    const course = {
+    const lesson = {
       ...makeProject('project-first-flight'),
       id: 'first-flight',
       type: ProjectType.GuidedLesson,
@@ -82,14 +82,14 @@ describe('course start', () => {
         'prompt.md': 'data:text/plain,Try%20Builder'
       }
     }
-    vi.mocked(projectApis.getProject).mockResolvedValue(course)
+    vi.mocked(projectApis.getProject).mockResolvedValue(lesson)
     vi.mocked(copilotApis.generateCopilotMessage).mockImplementation(async function* () {
       yield { type: 'done', data: { finishReason: 'stop' } }
     })
     const { router } = await mountPages('/project/alice/old-name/start?course=space')
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/explore'))
     const stored = JSON.parse(sessionStorage.getItem('builder-guided-course-project')!)
-    expect(stored.__value__).toEqual({ owner: 'alice', name: course.name, courseID: 'space' })
+    expect(stored.__value__).toEqual({ owner: 'alice', name: lesson.name, courseID: 'space' })
   })
 
   it.each(['other', 'PROJECT-FIRST-FLIGHT'])('rejects a resolved project outside the course: %s', async (name) => {

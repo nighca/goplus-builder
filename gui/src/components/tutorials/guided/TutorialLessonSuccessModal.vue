@@ -100,7 +100,7 @@ const { fn: handleStartNextLesson } = useMessageHandle(
         <div class="mt-10 w-full flex flex-col gap-5">
           <UIButton
             v-if="nextLesson != null"
-            v-radar="{ name: 'course-next', desc: 'Start the next lesson' }"
+            v-radar="{ name: 'lesson-next', desc: 'Start the next lesson' }"
             size="large"
             @click="handleStartNextLesson"
           >

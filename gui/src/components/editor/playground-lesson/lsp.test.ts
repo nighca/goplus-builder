@@ -9,9 +9,9 @@ describe('Tutorial language server Worker', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('diagnoses imports unavailable in the Tutorial executor', async () => {
-    const uri = 'file:///main_course.gox'
+    const uri = 'file:///main_lesson.gox'
     const { request } = await startWorker(
-      { 'main_course.gox': 'import (\n_ "net/http"\n_ "regexp"\n_ "bufio"\n_ "os"\n)\nonStart => {}\n' },
+      { 'main_lesson.gox': 'import (\n_ "net/http"\n_ "regexp"\n_ "bufio"\n_ "os"\n)\nonStart => {}\n' },
       { classFramework: tutorialClassFramework, supportedDirectImports: tutorialSupportedDirectImports }
     )
     const { items } = await request<lsp.WorkspaceDiagnosticReport>('workspace/diagnostic', { previousResultIds: [] })
@@ -40,9 +40,9 @@ describe('Tutorial language server Worker', () => {
     const overloads =
       'onStart => {\nshowPrelude ["A", "B"], "Next"\nshowPrelude "A", "Start"\nshowMessage "Hint", "Next"\nshowVideo "intro", "Start"\n}\n'
     const source = 'var title = "hello"\nonStart => { showMessage title }\n'
-    const textDocument = { uri: 'file:///main_course.gox' }
+    const textDocument = { uri: 'file:///main_lesson.gox' }
     const { request, setFiles } = await startWorker(
-      { 'main_course.gox': source },
+      { 'main_lesson.gox': source },
       { classFramework: tutorialClassFramework }
     )
     const diagnostics = () => request<lsp.WorkspaceDiagnosticReport>('workspace/diagnostic', { previousResultIds: [] })
@@ -66,11 +66,11 @@ describe('Tutorial language server Worker', () => {
       options: { tabSize: 4, insertSpaces: false }
     })
     expect(format.length).toBeGreaterThan(0)
-    setFiles({ 'main_course.gox': overloads })
+    setFiles({ 'main_lesson.gox': overloads })
     expect((await diagnostics()).items).toContainEqual(expect.objectContaining({ ...textDocument, items: [] }))
-    setFiles({ 'main_course.gox': 'onStart => { unknownCall }\n' })
+    setFiles({ 'main_lesson.gox': 'onStart => { unknownCall }\n' })
     expect(JSON.stringify(await diagnostics())).toContain('unknownCall')
-    setFiles({ 'main_course.gox': source })
+    setFiles({ 'main_lesson.gox': source })
     expect((await diagnostics()).items).toContainEqual(expect.objectContaining({ ...textDocument, items: [] }))
   })
 })

@@ -560,7 +560,7 @@ const handleRemoveCourse = useMessageHandle(
                 v-for="lesson in section.items"
                 :key="lesson.id"
                 v-radar="{
-                  name: 'course-item',
+                  name: 'lesson-item',
                   desc: 'Click to edit the lesson',
                   attrs: { name: lesson.displayName }
                 }"
@@ -608,7 +608,7 @@ const handleRemoveCourse = useMessageHandle(
             <LessonItem
               v-else
               v-radar="{
-                name: 'course-item',
+                name: 'lesson-item',
                 desc: 'Click to edit the lesson',
                 attrs: { name: item.lesson.displayName }
               }"
@@ -629,14 +629,14 @@ const handleRemoveCourse = useMessageHandle(
         <ul
           v-else
           ref="listRef"
-          v-radar="{ name: 'course-list', desc: 'The lessons in the course, which can be dragged to reorder' }"
+          v-radar="{ name: 'lesson-list', desc: 'The lessons in the course, which can be dragged to reorder' }"
           class="m-0 flex flex-wrap gap-5 p-0"
         >
           <LessonItem
             v-for="lesson in shownLessons"
             :key="lesson.id"
             v-radar="{
-              name: 'course-item',
+              name: 'lesson-item',
               desc: 'Click to edit the lesson',
               attrs: { name: lesson.displayName }
             }"

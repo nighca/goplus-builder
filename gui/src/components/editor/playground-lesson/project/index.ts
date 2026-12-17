@@ -1,5 +1,5 @@
 /**
- * Project Editor hosts for the learner project embedded in a course, by project type. Supporting another type means
+ * Project Editor hosts for the learner project embedded in a lesson, by project type. Supporting another type means
  * adding a host here and to the `type` union in `models/playground-lesson/project.ts`.
  */
 import type { QueryRet } from '@/utils/query'
@@ -18,7 +18,7 @@ export type ProjectEditorHostProps = {
   project: GameProject
   /** Navigation scoped to the embedded project editor. */
   router: IScopedRouter
-  /** Where the edits of the project are recorded, together with those of the rest of the course. */
+  /** Where the edits of the project are recorded, together with those of the rest of the lesson. */
   history: History
   /**
    * Whether the project is the open document. While inactive, the editor UI is unmounted and the editor state
@@ -39,7 +39,7 @@ const projectEditorHosts: Record<TutorialProjectType, ProjectEditorHostComponent
 }
 
 export function getProjectEditorHost(type: TutorialProjectType): ProjectEditorHostComponent {
-  // The `Record` type promises a host for every type, but `type` comes from the course's `index.json`, which is not
+  // The `Record` type promises a host for every type, but `type` comes from the lesson's `index.json`, which is not
   // validated against the union.
   const host = projectEditorHosts[type]
   if (host == null) throw new Error(`unsupported project type: ${type}`)

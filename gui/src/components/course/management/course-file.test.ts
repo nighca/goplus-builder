@@ -213,21 +213,21 @@ describe('v4 course archive', () => {
     const videoPath = 'assets/videos/story/story.webm'
     const code = 'onStart => { showVideo "story" }'
     const config = { project: { type: 'spx', root: 'practice' }, inEditorPath: '/stage/code', copilotContext: '你好' }
-    const course = makeProject('watch', ProjectType.PlaygroundLesson, {
+    const lesson = makeProject('watch', ProjectType.PlaygroundLesson, {
       'index.json': configURL(config),
-      'main_course.gox': toURL(code),
+      'main_lesson.gox': toURL(code),
       'practice/assets/index.json': configURL({}),
       'practice/main.spx': toURL('onStart => {}'),
       'assets/videos/story/index.json': configURL({ path: 'story.webm', builder_id: 'story' }),
       [videoPath]: 'data:video/webm;base64,AP9/',
       'notes/说明.md': toURL('附注')
     })
-    installProjects([course])
-    const collection = await readCourseFile(await exportCourseFile(makeCourse('playground', [course])))
+    installProjects([lesson])
+    const collection = await readCourseFile(await exportCourseFile(makeCourse('playground', [lesson])))
     const files = collection.lessons[0].project.files
-    expect(Object.keys(files).sort()).toEqual(Object.keys(course.files).sort())
+    expect(Object.keys(files).sort()).toEqual(Object.keys(lesson.files).sort())
     expect(await toConfig(files['index.json']!)).toEqual(config)
-    expect(await toText(files['main_course.gox']!)).toBe(code)
+    expect(await toText(files['main_lesson.gox']!)).toBe(code)
     expect(await toText(files['practice/main.spx']!)).toBe('onStart => {}')
     expect(await toConfig(files['assets/videos/story/index.json']!)).toMatchObject({ path: 'story.webm' })
     expect(Array.from(new Uint8Array(await files[videoPath]!.arrayBuffer()))).toEqual(binary)
@@ -235,12 +235,12 @@ describe('v4 course archive', () => {
     expect(collection.projects).toEqual([])
   })
 
-  const coursePath = 'lessons/0.xbp'
+  const lessonPath = 'lessons/0.xbp'
   const courseManifest = {
     format: 'xbuilder-course',
     version: 4,
     course: { kind: 'guided', title: 'Migrated', description: '', thumbnail: null },
-    lessons: [{ path: coursePath }]
+    lessons: [{ path: lessonPath }]
   }
   async function makeArchive(manifest: unknown, entries: Unzipped = {}) {
     const bytes = await zip({ ...entries, 'course.json': new TextEncoder().encode(JSON.stringify(manifest)) })
@@ -251,7 +251,7 @@ describe('v4 course archive', () => {
       metadata: { type: ProjectType.GuidedLesson },
       files: { 'index.json': fromConfig('index.json', { entrypoint }), 'prompt.md': fromText('prompt.md', prompt) }
     })
-    return { [coursePath]: new Uint8Array(await xbp.arrayBuffer()) }
+    return { [lessonPath]: new Uint8Array(await xbp.arrayBuffer()) }
   }
   it('reads migrated packages without source project identity or course priority', async () => {
     const archive = await readCourseFile(await makeArchive(courseManifest, await guidedEntry()))
@@ -296,7 +296,7 @@ describe('v4 course archive', () => {
       userMessage: { en: 'Unsupported course file format' }
     })
     await expect(readCourseFile(await makeArchive(courseManifest))).rejects.toMatchObject({
-      userMessage: { en: 'Missing file: ' + coursePath }
+      userMessage: { en: 'Missing file: ' + lessonPath }
     })
   })
   it('rejects a mismatched archive format after selecting the reader', async () => {
@@ -381,7 +381,7 @@ describe('v3 course archive', () => {
     expect(archive.lessons[0].project.metadata.displayName).toBe(displayName)
   })
 
-  it('reads Playground project files directly from the course folder', async () => {
+  it('renames only the root Playground program when reading a legacy course folder', async () => {
     const folder = 'courses/0'
     const videoPath = 'assets/videos/story/story.webm'
     const config = { project: { type: 'spx', root: 'practice' }, inEditorPath: '/stage/code', copilotContext: '' }
@@ -399,7 +399,7 @@ describe('v3 course archive', () => {
           JSON.stringify({ path: 'story.webm', builder_id: 'story' })
         ),
         [folder + '/' + videoPath]: cover,
-        [folder + '/notes/说明.md']: encode('附注')
+        [folder + '/notes/main_course.gox']: encode('附注')
       }
     )
     const archive = await readCourseFile(file)
@@ -407,7 +407,10 @@ describe('v3 course archive', () => {
     expect(metadata).toMatchObject({ type: ProjectType.PlaygroundLesson, displayName: 'Watch' })
     expect(await toConfig(files['index.json']!)).toEqual(config)
     expect(await toText(files['practice/main.spx']!)).toBe('onStart => {}')
-    expect(await toText(files['notes/说明.md']!)).toBe('附注')
+    expect(await toText(files['main_lesson.gox']!)).toBe('onStart => { showVideo "story" }')
+    expect(files['main_lesson.gox']!.name).toBe('main_lesson.gox')
+    expect(files['main_course.gox']).toBeUndefined()
+    expect(await toText(files['notes/main_course.gox']!)).toBe('附注')
     expect(new Uint8Array(await files[videoPath]!.arrayBuffer())).toEqual(cover)
     expect(new Uint8Array(await metadata.thumbnail!.arrayBuffer())).toEqual(cover)
   })
@@ -569,7 +572,7 @@ function mockServer() {
 describe('importing a course', () => {
   beforeEach(() => vi.resetAllMocks())
 
-  it('creates private course copies with all authored metadata, preserving names, lesson order and empty units', async () => {
+  it('creates private lesson copies with all authored metadata, preserving names, lesson order and empty units', async () => {
     const server = mockServer()
     const original = server.addProject('orbit')
     const file = archive()
@@ -737,7 +740,7 @@ describe('importing a course', () => {
     expect(server.projects.has('orbit')).toBe(true)
   })
 
-  it('retains the example when the server may have created a Guided course but lost its receipt', async () => {
+  it('retains the example when the server may have created a Guided lesson but lost its receipt', async () => {
     const server = mockServer()
     const file = archive('/editor/source/moon')
     file.projects = [{ owner: 'source', name: 'moon', project: { metadata: { type: ProjectType.Game }, files: {} } }]
@@ -761,7 +764,7 @@ describe('importing a course', () => {
         project: {
           metadata: { type: ProjectType.PlaygroundLesson, displayName: 'Rocket' },
           files: {
-            'main_course.gox': fromText('main_course.gox', 'onStart'),
+            'main_lesson.gox': fromText('main_lesson.gox', 'onStart'),
             'practice/main.spx': fromText('main.spx', 'onStart')
           }
         }
@@ -788,7 +791,7 @@ describe('importing a course', () => {
     expect(server.projects.get('course-41-1')).toMatchObject({
       type: ProjectType.PlaygroundLesson,
       releaseCount: 1,
-      files: { 'main_course.gox': 'onStart' }
+      files: { 'main_lesson.gox': 'onStart' }
     })
   })
 
@@ -880,7 +883,7 @@ describe('importing a course', () => {
     expect(onProgress).toHaveBeenLastCalledWith({ step: 'undo', done: 1, total: 1, files: null })
   })
 
-  it('creates the first release for a Guided course without a starting path', async () => {
+  it('creates the first release for a Guided lesson without a starting path', async () => {
     mockServer()
     const file = archive('')
     const { course } = await importCourseFile(file, { ...options, createReleases: true })

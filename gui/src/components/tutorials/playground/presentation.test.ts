@@ -52,7 +52,7 @@ function mountVideo(visible = true, lang: 'en' | 'zh' = 'en') {
   return { wrapper }
 }
 
-describe('Course presentation', () => {
+describe('Lesson presentation', () => {
   it.each([
     { kind: 'prelude', lang: 'en', label: 'Start' },
     { kind: 'prelude', lang: 'zh', label: '开始' },
@@ -206,7 +206,7 @@ describe('Course presentation', () => {
     const { wrapper } = mountVideo()
     await flushPromises()
     await wrapper.find('video').trigger('error')
-    expect(wrapper.text()).toContain('Failed to play the Course video')
+    expect(wrapper.text()).toContain('Failed to play the Lesson video')
     await wrapper.findAll('button').at(-1)!.trigger('click')
     expect(wrapper.emitted('resolved')).toHaveLength(1)
   })
@@ -238,7 +238,7 @@ describe('Course presentation', () => {
     })
     wrappers.push(wrapper)
     await flushPromises()
-    expect(wrapper.text()).toContain('Failed to play the Course video')
+    expect(wrapper.text()).toContain('Failed to play the Lesson video')
     await wrapper.get('button').trigger('click')
     await flushPromises()
     expect(wrapper.get('video').attributes('src')).toBe('https://example.com/retried.mp4')

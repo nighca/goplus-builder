@@ -20,7 +20,7 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
 
 <template>
   <li
-    v-radar="{ name: 'course-item', desc: 'Start this lesson', attrs: { name: props.lesson.displayName } }"
+    v-radar="{ name: 'lesson-item', desc: 'Start this lesson', attrs: { name: props.lesson.displayName } }"
     class="group w-58 overflow-hidden rounded-md border border-grey-400 transition-all duration-200 hover:cursor-pointer hover:shadow-sm flex flex-col"
     :style="{ height: `${lessonItemHeight}px`, backgroundImage: `url(${stageBgUrl})` }"
   >

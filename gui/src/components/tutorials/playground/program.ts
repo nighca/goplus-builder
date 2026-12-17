@@ -2,7 +2,7 @@ import { createTutorialFramework, type SpotlightOptions, type TutorialFrameworkH
 import { Disposable } from '@/utils/disposable'
 import { XGoExecutor, type XGoExitReason } from '@/utils/xgoexec'
 import { ActionException, Cancelled, DefaultException, type Exception } from '@/utils/exception/base'
-import { mainCourseFilePath, type PlaygroundLessonProject } from '@/models/playground-lesson/project'
+import { mainLessonFilePath, type PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { Copilot } from '@/components/copilot/copilot'
 import type { EditorState } from '@/components/editor/game/editor-state'
 import { RuntimeOutputKind } from '@/components/editor/game/runtime'
@@ -36,7 +36,7 @@ export type PlaygroundLessonProgramOptions = {
 }
 
 /**
- * Runs one Course's XGo program, providing capabilities and forwarding editor and Copilot events.
+ * Runs one Lesson's XGo program, providing capabilities and forwarding editor and Copilot events.
  * Completion or failure disposes Program; the Session keeps the editor available afterwards.
  */
 export class PlaygroundLessonProgram extends Disposable {
@@ -61,11 +61,11 @@ export class PlaygroundLessonProgram extends Disposable {
 
   async start() {
     if (this.isDisposed) return
-    if (this.executorStarted != null) throw new Error('Playground Course program has already started')
+    if (this.executorStarted != null) throw new Error('Playground Lesson program has already started')
 
     const { project } = this.options
     try {
-      this.executorStarted = this.executor.run({ [mainCourseFilePath]: project.courseCode })
+      this.executorStarted = this.executor.run({ [mainLessonFilePath]: project.lessonCode })
       this.installEventBridge()
       await this.executorStarted
     } catch (e) {
@@ -88,7 +88,7 @@ export class PlaygroundLessonProgram extends Disposable {
           return this.options.onStarted(signal)
         }
       },
-      course: {
+      lesson: {
         showPrelude: async (messages, buttonText) => {
           if (signal.aborted) throw new Cancelled(signal.reason)
           await presentation.showPrelude(messages, { buttonText, signal })
@@ -156,7 +156,7 @@ export class PlaygroundLessonProgram extends Disposable {
       if (this.isDisposed) return
       await this.executor.dispatchEvent(name, payload)
     } catch (error) {
-      if (!this.isDisposed) console.warn('Failed to dispatch Course event', name, error)
+      if (!this.isDisposed) console.warn('Failed to dispatch Lesson event', name, error)
     }
   }
 

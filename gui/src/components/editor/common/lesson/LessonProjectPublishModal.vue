@@ -30,7 +30,7 @@ function cancel() {
 
 <template>
   <UIFormModal
-    :radar="{ name: 'course-publish-modal', desc: 'Publish a course release' }"
+    :radar="{ name: 'lesson-publish-modal', desc: 'Publish a lesson release' }"
     :title="$t({ en: 'Publish lesson', zh: '发布这节课' })"
     :visible="visible"
     class="w-120"
@@ -56,7 +56,7 @@ function cancel() {
           {{ $t({ en: 'Cancel', zh: '取消' }) }}
         </UIButton>
         <UIButton
-          v-radar="{ name: 'publish-button', desc: 'Publish this course release' }"
+          v-radar="{ name: 'publish-button', desc: 'Publish this lesson release' }"
           type="primary"
           html-type="submit"
           :loading="submit.isLoading.value"

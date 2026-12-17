@@ -66,7 +66,7 @@ const session = sessionQuery.data
 const projectQueryRet = { ...sessionQuery, data: computed(() => session.value?.project ?? null) }
 usePageTitle(() => {
   const title = session.value?.lesson.displayName
-  const page = { en: 'Course', zh: '课程' }
+  const page = { en: 'Lesson', zh: '学习' }
   return title == null ? page : [{ en: title, zh: title }, page]
 })
 

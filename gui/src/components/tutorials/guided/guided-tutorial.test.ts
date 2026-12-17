@@ -15,9 +15,9 @@ import { GuidedTutorial, type GuidedTutorialTopic } from './guided-tutorial'
 vi.mock('@/stores/user', () => ({ useSignedIn: () => makeSignedInMock(auth, username) }))
 enableAutoUnmount(afterEach)
 
-const metadata = { id: 'course', name: 'lesson', owner: 'alice', displayName: 'First' }
+const metadata = { id: 'lesson', name: 'lesson', owner: 'alice', displayName: 'First' }
 const course = { id: 'course' }
-let courseData: ProjectSerialized<Metadata>
+let lessonData: ProjectSerialized<Metadata>
 let tutorial: GuidedTutorial
 let replace: ReturnType<typeof vi.fn>
 let auth: ReturnType<typeof makeSignedInUserQuery>
@@ -33,7 +33,7 @@ let copilot: {
 
 beforeEach(() => {
   sessionStorage.clear()
-  courseData = {
+  lessonData = {
     metadata: {
       ...makeProject(metadata.name),
       ...metadata,
@@ -74,8 +74,8 @@ beforeEach(() => {
 })
 
 describe('Guided Tutorial persistence and identity', () => {
-  it('starts and persists a course before user information loads', async () => {
-    await tutorial.enterLesson(courseData, course.id, new AbortController().signal)
+  it('starts and persists a lesson before user information loads', async () => {
+    await tutorial.enterLesson(lessonData, course.id, new AbortController().signal)
     expect(auth.data.value).toBeNull()
     expect(copilot.startSession).toHaveBeenCalledOnce()
     expect(JSON.parse(sessionStorage.getItem('builder-guided-course-project')!)).toEqual({
@@ -84,10 +84,10 @@ describe('Guided Tutorial persistence and identity', () => {
     })
   })
 
-  it('starts a course at its entrypoint with the authored prompt and current project title', async () => {
+  it('starts a lesson at its entrypoint with the authored prompt and current project title', async () => {
     const entrypoint = '/editor/alice/sample'
-    courseData.files['index.json'] = fromConfig('index.json', { entrypoint })
-    await tutorial.enterLesson(courseData, course.id, new AbortController().signal)
+    lessonData.files['index.json'] = fromConfig('index.json', { entrypoint })
+    await tutorial.enterLesson(lessonData, course.id, new AbortController().signal)
     expect(replace).toHaveBeenCalledWith(entrypoint)
     expect(copilot.startSession).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -95,7 +95,7 @@ describe('Guided Tutorial persistence and identity', () => {
         description: expect.stringContaining('Learn Builder')
       })
     )
-    expect(copilot.startSession.mock.lastCall?.[0].description).toContain(`<course-id>${metadata.id}</course-id>`)
+    expect(copilot.startSession.mock.lastCall?.[0].description).toContain(`<lesson-id>${metadata.id}</lesson-id>`)
     expect(tutorial.currentLesson).toEqual({ owner: metadata.owner, name: metadata.name, courseID: course.id })
     expect(JSON.parse(sessionStorage.getItem('builder-guided-course-project')!).__value__).toEqual(
       tutorial.currentLesson
@@ -104,22 +104,22 @@ describe('Guided Tutorial persistence and identity', () => {
     expect(tutorial.currentLesson).toBeNull()
   })
 
-  it('clears persisted identities when the course ends', async () => {
-    await tutorial.enterLesson(courseData, course.id, new AbortController().signal)
+  it('clears persisted identities when the lesson ends', async () => {
+    await tutorial.enterLesson(lessonData, course.id, new AbortController().signal)
     tutorial.endCurrentLesson()
     expect(tutorial.currentLesson).toBeNull()
     expect(sessionStorage.getItem('builder-guided-course-project')).toBeNull()
   })
 
-  it('does not restore another account’s course', async () => {
-    await tutorial.enterLesson(courseData, course.id, new AbortController().signal)
+  it('does not restore another account’s lesson', async () => {
+    await tutorial.enterLesson(lessonData, course.id, new AbortController().signal)
     username.value = 'bob'
     expect(tutorial.currentLesson).toBeNull()
   })
 })
 
 describe('Guided Tutorial initial state', () => {
-  const courseTopic: GuidedTutorialTopic = {
+  const lessonTopic: GuidedTutorialTopic = {
     isTutorialTopic: true,
     title: { en: metadata.displayName, zh: metadata.displayName },
     description: '',
@@ -127,7 +127,7 @@ describe('Guided Tutorial initial state', () => {
     endable: false
   }
 
-  function setSession(userInteracted: boolean, topic: Topic = courseTopic) {
+  function setSession(userInteracted: boolean, topic: Topic = lessonTopic) {
     copilot.currentSession = { topic, userInteracted } as unknown as Session
   }
 
@@ -135,7 +135,7 @@ describe('Guided Tutorial initial state', () => {
     expect(tutorial.isCurrentLessonInInitialState()).toBe(true)
   })
 
-  it('has progress once the learner interacts in the course session', () => {
+  it('has progress once the learner interacts in the lesson session', () => {
     setSession(false)
     expect(tutorial.isCurrentLessonInInitialState()).toBe(true)
     setSession(true)
