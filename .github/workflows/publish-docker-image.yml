@@ -1,6 +1,7 @@
 name: Publish Docker image
 on:
   push:
+    branches-ignore: [codex/issue-3944-vitest-bench]
   pull_request:
 jobs:
   publish-docker-image:
