@@ -141,6 +141,11 @@ export async function signIn(capabilities: Partial<UserCapabilities> = {}, usern
   window.dispatchEvent(new StorageEvent('storage', { key: 'builder-user' }))
 }
 
+// Vue Test Utils' default stubs stringify transition hooks, which Vue rejects as event handlers.
+function transitionStub(tag: string) {
+  return defineComponent((_, { slots }) => () => h(tag, slots.default?.()))
+}
+
 export async function mountPages(path: string, { showTutorialsEntry = true } = {}) {
   const routes: RouteRecordRaw[] = [
     {
@@ -216,7 +221,14 @@ export async function mountPages(path: string, { showTutorialsEntry = true } = {
     {
       attachTo: document.body,
       global: {
-        stubs: { 'v-stage': true, 'v-layer': true, 'v-rect': true, 'v-group': true },
+        stubs: {
+          'v-stage': true,
+          'v-layer': true,
+          'v-rect': true,
+          'v-group': true,
+          transition: transitionStub('transition-stub'),
+          'transition-group': transitionStub('transition-group-stub')
+        },
         plugins: [
           router,
           createI18n({ lang: 'en' }),

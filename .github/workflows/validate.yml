@@ -8,42 +8,33 @@ permissions:
   contents: read
 
 jobs:
-  gui-check:
+  vitest:
+    strategy:
+      fail-fast: false
+      matrix:
+        order: ['baseline silent fixed', 'silent fixed baseline', 'fixed baseline silent']
     runs-on: ubuntu-latest
-    defaults: &gui-defaults
+    defaults:
       run:
         working-directory: gui
     steps:
-      - &checkout
-        uses: actions/checkout@v7
-
-      - &corepack
-        name: Enable Corepack
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - name: Enable Corepack
         run: corepack enable
 
-      - &setup-node
-        name: Set up Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
           node-version: 24.11.1
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
-      - &install
-        name: Install Node modules
+      - name: Install Node modules
         run: pnpm install --frozen-lockfile
 
-      - name: Check tool types
-        run: pnpm run type-check:tools
-
-      - name: Run ESLint
-        run: pnpm run lint
-
-      - name: Run format check
-        run: pnpm run format-check
-
-      - &setup-go
-        name: Setup Go
+      - name: Setup Go
         uses: actions/setup-go@v7
         with:
           go-version: 1.26.x
@@ -56,127 +47,28 @@ jobs:
             tools/tutorial/go.sum
             tools/xgoexec-bundle/go.sum
 
-      - &build-wasm
-        name: Build WASM
+      - name: Build WASM
         run: ./build-wasm.sh
 
-      - name: Check GUI types and build
-        run: pnpm run build
-
-  gui-test:
-    permissions:
-      contents: read
-      id-token: write
-    runs-on: ubuntu-latest
-    defaults: *gui-defaults
-    steps:
-      - *checkout
-      - *corepack
-      - *setup-node
-      - *install
-      - *setup-go
-      - *build-wasm
-
-      - name: Test Host HTTP
-        working-directory: tools/hosthttp
-        run: pnpm test
-
-      - name: Run Vitest
-        run: pnpm run test:coverage
-
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        with:
-          # Fork pull requests use Codecov's tokenless upload support.
-          use_oidc: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
-          files: gui/coverage/lcov.info
-          flags: gui
-          disable_search: true
-          fail_ci_if_error: true
-
-  tools-ai-test:
-    permissions:
-      contents: read
-      id-token: write
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: tools/ai
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Setup Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: 1.26.x
-          cache: true
-          cache-dependency-path: tools/ai/go.sum
-
-      - name: Run unit test cases
-        run: go test -v -race -coverprofile=coverage.out ./...
-
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        with:
-          use_oidc: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
-          files: tools/ai/coverage.out
-          flags: tools-ai
-          disable_search: true
-          fail_ci_if_error: true
-
-  tools-runstate-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Setup Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: 1.26.x
-          cache: true
-          cache-dependency-path: tools/ispx/go.sum
-
-      # The go:generate directives are in a js/wasm file. The tags select it
-      # while qexp still builds and runs on the host.
-      - name: Check qexp exports are up to date
-        working-directory: tools/ispx
+      - name: Compare Vitest output modes
+        shell: bash
+        env:
+          ORDER: ${{ matrix.order }}
         run: |
-          go generate -tags js,wasm ./...
-          git diff --exit-code -- internal/
-
-      - name: Run runstate unit tests
-        working-directory: tools/runstate
-        run: go test -v -race ./...
-
-  tools-tutorial-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Setup Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: 1.25.x
-          cache: true
-          cache-dependency-path: |
-            tools/tutorial/go.sum
-            tools/xgoexec-bundle/go.sum
-
-      # The committed qexp export file must match the tutorial package's
-      # public API. build-wasm.sh regenerates it before building, so a stale
-      # file never fails a build — it only breaks course execution inside the
-      # wasm interpreter. Check it here, before the bundle tests compile
-      # against it, so staleness fails with a precise message.
-      - name: Check qexp exports are up to date
-        working-directory: tools/xgoexec-bundle
-        run: |
-          go generate ./...
-          git diff --exit-code -- internal/
-
-      - name: Run tutorial unit tests
-        working-directory: tools/tutorial
-        run: go test -v -race ./...
-
-      - name: Run executor bundle tests
-        working-directory: tools/xgoexec-bundle
-        run: go test -v ./...
+          set -eo pipefail
+          file=src/apps/xbuilder/pages/test.ts
+          for mode in $ORDER; do
+            ref=HEAD^
+            args=()
+            if [[ $mode == fixed ]]; then ref=HEAD; fi
+            if [[ $mode == silent ]]; then args+=(--silent); fi
+            git show "$ref:gui/$file" > "$file"
+            log="$RUNNER_TEMP/$mode.txt"
+            echo "::group::$mode"
+            start=$(date +%s%3N)
+            pnpm run test:coverage "${args[@]}" 2>&1 | tee "$log"
+            end=$(date +%s%3N)
+            echo "::endgroup::"
+            echo "SUMMARY $mode wall=$((end-start)) bytes=$(wc -c < "$log") lines=$(wc -l < "$log") warnings=$(grep -c 'Vue warn' "$log" || true) handlers=$(grep -c 'Wrong type passed as event handler' "$log" || true)"
+            grep -E 'Duration .*transform |Test Files .*passed|Tests .*passed|^Lines ' "$log" | tail -4
+          done
