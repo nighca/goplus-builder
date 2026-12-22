@@ -31,6 +31,8 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
+          cache-from: type=gha,scope=docker-${{ matrix.name }}
+          cache-to: type=gha,scope=docker-${{ matrix.name }},mode=max
           build-args: |
             VITE_MODE=staging
           provenance: false
