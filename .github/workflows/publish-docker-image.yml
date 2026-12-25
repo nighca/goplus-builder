@@ -1,4 +1,4 @@
-name: Compare Builder image builds
+name: Verify Builder WASM reuse
 
 on:
   push:
@@ -11,63 +11,63 @@ env:
   DOCKER_BUILD_RECORD_UPLOAD: false
 
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 18
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: reference
-            dockerfile: gui/build/Dockerfile
-          - name: wasm-layer
-            dockerfile: .github/bench/Dockerfile
-            cache: type=gha,scope=bench-builder-wasm-v1
-    name: Build ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
-      - name: Exercise a GUI-only change on the second run
-        if: github.run_attempt == '2'
-        run: echo >> gui/src/utils/audio.test.ts
-      - name: Exercise a build script change on the third run
-        if: github.run_attempt == '3'
-        run: echo >> gui/build-wasm.sh
-      - name: Identify runner
-        run: lscpu | grep -E 'Model name|Architecture|CPU.s.:'
-      - name: Build locally
+      - name: Simulate a GUI-only change in both builds
+        run: echo >> gui/src/apps/xbuilder/App.vue
+      - name: Build with cached WASM
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: ${{ matrix.dockerfile }}
-          build-args: |
-            VITE_MODE=staging
+          file: .github/bench/Dockerfile
+          build-args: VITE_MODE=staging
           provenance: false
           sbom: false
           load: true
           push: false
-          tags: builder-bench:local
-          cache-from: ${{ matrix.cache }}
-      - name: Inspect the built image
-        run: |
-          docker run --rm --network none --entrypoint sh builder-bench:local -euc '
-            nginx -t
-            cd /usr/share/nginx/html
-            test -s index.html
-            find . -type f | wc -l
-            find . -type f -name "*.wasm" -exec sha256sum {} + | sort
-            find . -type f -name "*.wasm.gz" -exec gzip -t {} +
-            find . -type f ! -name "*.gz" -exec sha256sum {} + | LC_ALL=C sort | sha256sum
-          '
-      - name: Export only the WASM output stage
-        if: matrix.name == 'wasm-layer' && github.run_attempt == '1'
+          tags: builder-bench:cached
+          cache-from: type=gha,scope=bench-builder-wasm-v1
+      - name: Rebuild the original image
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: ${{ matrix.dockerfile }}
+          file: gui/build/Dockerfile
+          build-args: VITE_MODE=staging
+          provenance: false
+          sbom: false
+          no-cache-filters: go-builder
+          load: true
+          push: false
+          tags: builder-bench:reference
+      - name: Compare web roots and Nginx configuration
+        run: |
+          for kind in reference cached; do
+            id=$(docker create --network none "builder-bench:$kind")
+            docker cp "$id:/usr/share/nginx/html" "$RUNNER_TEMP/$kind"
+            docker cp "$id:/etc/nginx/conf.d" "$RUNNER_TEMP/$kind-nginx"
+            docker rm "$id"
+          done
+          diff -r "$RUNNER_TEMP/reference-nginx" "$RUNNER_TEMP/cached-nginx"
+          python3 .github/bench/compare-images.py "$RUNNER_TEMP/reference" "$RUNNER_TEMP/cached"
+      - name: Change the build script to check cache invalidation
+        if: success() || failure()
+        run: echo 'echo changed > src/assets/wasm/bench-input' >> gui/build-wasm.sh
+      - name: Rebuild the WASM stage
+        if: success() || failure()
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: .github/bench/Dockerfile
           target: wasm-assets
-          outputs: type=cacheonly
-          cache-to: type=gha,scope=bench-builder-wasm-v1,mode=min
+          cache-from: type=gha,scope=bench-builder-wasm-v1
+          outputs: type=local,dest=${{ runner.temp }}/probe
           provenance: false
           sbom: false
           push: false
+      - name: Verify the new output
+        if: success() || failure()
+        run: grep -x changed "$RUNNER_TEMP/probe/wasm/bench-input"
