@@ -1,15 +1,16 @@
-name: Validate (lint, test & ...)
+name: Compare GUI test runtimes
 
 on:
   push:
-  pull_request:
+    branches: [codex/bench-gui-ci]
 
 permissions:
   contents: read
 
 jobs:
-  gui-check:
+  baseline:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults: &gui-defaults
       run:
         working-directory: gui
@@ -33,15 +34,6 @@ jobs:
         name: Install Node modules
         run: pnpm install --frozen-lockfile
 
-      - name: Check tool types
-        run: pnpm run type-check:tools
-
-      - name: Run ESLint
-        run: pnpm run lint
-
-      - name: Run format check
-        run: pnpm run format-check
-
       - &setup-go
         name: Setup Go
         uses: actions/setup-go@v7
@@ -56,26 +48,16 @@ jobs:
             tools/tutorial/go.sum
             tools/xgoexec-bundle/go.sum
 
-      - name: Build WASM
-        run: ./build-wasm.sh
+      - &machine
+        name: Identify runner
+        run: |
+          uname -m
+          nproc
+          lscpu | grep -E 'Model name|Architecture|CPU.s.:'
+          node -p 'require("node:os").availableParallelism()'
 
-      - name: Check GUI types and build
-        run: pnpm run build
-
-  gui-test:
-    permissions:
-      contents: read
-      id-token: write
-    runs-on: ubuntu-latest
-    defaults: *gui-defaults
-    steps:
-      - *checkout
-      - *corepack
-      - *setup-node
-      - *install
-      - *setup-go
-
-      - name: Compute WASM cache key
+      - &key
+        name: Compute WASM cache key
         id: wasm-key
         run: |
           # Use the tracked tree, including local Go modules, without installed dependencies.
@@ -83,7 +65,8 @@ jobs:
           script=$(git rev-parse HEAD:gui/build-wasm.sh)
           echo "key=gui-test-wasm-v1-$RUNNER_OS-$RUNNER_ARCH-$(go env GOVERSION)-$(node -v)-$tools-$script" >> "$GITHUB_OUTPUT"
 
-      - name: Restore WASM for GUI tests
+      - &restore
+        name: Restore WASM for GUI tests
         id: wasm-cache
         uses: actions/cache/restore@v6
         with: &test-wasm-cache
@@ -97,7 +80,8 @@ jobs:
             gui/src/assets/wasm/xgoexec-imports.json
             gui/src/assets/wasm/SHA256SUMS
 
-      - name: Prepare WASM for GUI tests
+      - &prepare
+        name: Prepare WASM for GUI tests
         run: |
           if [[ "${{ steps.wasm-cache.outputs.cache-hit }}" == true ]] && (cd src/assets/wasm && sha256sum -c SHA256SUMS); then
             exit 0
@@ -106,111 +90,125 @@ jobs:
           cd src/assets/wasm
           sha256sum wasm_exec.js spxls.wasm spxls-pkgdata.zip ispx-imports.json xgoexec-imports.json > SHA256SUMS
 
-      - name: Save WASM for GUI tests
+      - &save
+        name: Save WASM for GUI tests
         if: github.event_name == 'push' && steps.wasm-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with: *test-wasm-cache
 
-      - name: Test Host HTTP
+      - &host
+        name: Test Host HTTP
         working-directory: tools/hosthttp
         run: pnpm test
 
-      - name: Run Vitest
+      - &test
+        name: Run Vitest
         run: pnpm run test:coverage
 
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        with:
-          # Fork pull requests use Codecov's tokenless upload support.
-          use_oidc: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
-          files: gui/coverage/lcov.info
-          flags: gui
-          disable_search: true
-          fail_ci_if_error: true
-
-  tools-ai-test:
-    permissions:
-      contents: read
-      id-token: write
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: tools/ai
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Setup Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: 1.26.x
-          cache: true
-          cache-dependency-path: tools/ai/go.sum
-
-      - name: Run unit test cases
-        run: go test -v -race -coverprofile=coverage.out ./...
-
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        with:
-          use_oidc: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
-          files: tools/ai/coverage.out
-          flags: tools-ai
-          disable_search: true
-          fail_ci_if_error: true
-
-  tools-runstate-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Setup Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: 1.26.x
-          cache: true
-          cache-dependency-path: tools/ispx/go.sum
-
-      # The go:generate directives are in a js/wasm file. The tags select it
-      # while qexp still builds and runs on the host.
-      - name: Check qexp exports are up to date
-        working-directory: tools/ispx
+      - &check
+        name: Check LCOV scope and hit status
         run: |
-          go generate -tags js,wasm ./...
-          git diff --exit-code -- internal/
+          test "$(grep -c '^SF:' coverage/lcov.info)" = 859
+          awk -F, '
+            /^SF:/ { file=$0 }
+            /^FN:/ { print file,$0 }
+            /^FNDA:/ { print file,$2,(substr($1,6)+0>0) ? "hit" : "miss" }
+            /^DA:/ { print file,$1,($2+0>0) ? "hit" : "miss" }
+            /^BRDA:/ { print file,$1,$2,$3,($4+0>0) ? "hit" : "miss" }
+          ' coverage/lcov.info | LC_ALL=C sort | sha256sum
 
-      - name: Run runstate unit tests
-        working-directory: tools/runstate
-        run: go test -v -race ./...
-
-  tools-tutorial-test:
+  four-workers:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: *gui-defaults
     steps:
-      - uses: actions/checkout@v7
+      - *checkout
+      - *corepack
+      - *setup-node
+      - *install
+      - *setup-go
+      - *machine
+      - *key
+      - *restore
+      - *prepare
+      - *host
+      - name: Run Vitest
+        run: pnpm run test:coverage --maxWorkers=4
+      - *check
 
-      - name: Setup Go
-        uses: actions/setup-go@v7
+  linux-arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    defaults: *gui-defaults
+    steps:
+      - *checkout
+      - *corepack
+      - *setup-node
+      - *install
+      - *setup-go
+      - *machine
+      - *key
+      - *restore
+      - *prepare
+      - *save
+      - *host
+      - *test
+      - *check
+
+  shard:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    timeout-minutes: 15
+    defaults: *gui-defaults
+    steps:
+      - *checkout
+      - *corepack
+      - *setup-node
+      - *install
+      - *setup-go
+      - *machine
+      - *key
+      - *restore
+      - *prepare
+      - name: Test Host HTTP
+        if: matrix.part == 1
+        working-directory: tools/hosthttp
+        run: pnpm test
+      - name: Run Vitest
+        run: >-
+          pnpm run test:coverage --shard=${{ matrix.part }}/2
+          --reporter=default --reporter=blob
+          --outputFile.blob=reports/shard-${{ matrix.part }}.json
+      - name: Upload Vitest blob
+        uses: actions/upload-artifact@v7
         with:
-          go-version: 1.25.x
-          cache: true
-          cache-dependency-path: |
-            tools/tutorial/go.sum
-            tools/xgoexec-bundle/go.sum
+          name: vitest-${{ github.run_attempt }}-${{ matrix.part }}
+          path: gui/reports/shard-${{ matrix.part }}.json
+          if-no-files-found: error
+          retention-days: 1
 
-      # The committed qexp export file must match the tutorial package's
-      # public API. build-wasm.sh regenerates it before building, so a stale
-      # file never fails a build — it only breaks course execution inside the
-      # wasm interpreter. Check it here, before the bundle tests compile
-      # against it, so staleness fails with a precise message.
-      - name: Check qexp exports are up to date
-        working-directory: tools/xgoexec-bundle
+  merge:
+    needs: shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: *gui-defaults
+    steps:
+      - *checkout
+      - *corepack
+      - *setup-node
+      - *install
+      - name: Download Vitest blobs
+        uses: actions/download-artifact@v8
+        with:
+          pattern: vitest-${{ github.run_attempt }}-*
+          path: gui/reports
+          merge-multiple: true
+      - name: Merge coverage
         run: |
-          go generate ./...
-          git diff --exit-code -- internal/
-
-      - name: Run tutorial unit tests
-        working-directory: tools/tutorial
-        run: go test -v -race ./...
-
-      - name: Run executor bundle tests
-        working-directory: tools/xgoexec-bundle
-        run: go test -v ./...
+          test -s reports/shard-1.json
+          test -s reports/shard-2.json
+          pnpm run test:coverage --mergeReports=reports
+      - *check
