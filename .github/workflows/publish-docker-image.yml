@@ -1,32 +1,41 @@
-name: Publish Docker image
+name: Compare Builder image builds
+
 on:
   push:
-  pull_request:
+    branches: [codex/bench-gui-ci]
+
+permissions:
+  contents: read
+
+env:
+  DOCKER_BUILD_RECORD_UPLOAD: false
+
 jobs:
-  publish-docker-image:
-    name: Publish ${{ matrix.name }} Docker image
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 18
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - name: Builder
-            dockerfile: ./gui/build/Dockerfile
-            tag: ghcr.io/${{ github.repository }}:dev
-          - name: Account
-            dockerfile: ./gui/build/Dockerfile.account
-            tag: ghcr.io/${{ github.repository }}/account:dev
+          - name: reference
+            dockerfile: gui/build/Dockerfile
+          - name: wasm-layer
+            dockerfile: .github/bench/Dockerfile
+            cache: type=gha,scope=bench-builder-wasm-v1
+    name: Build ${{ matrix.name }}
     steps:
-      - name: Check out code
-        uses: actions/checkout@v7
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{github.actor}}
-          password: ${{github.token}}
-      - name: Build and push Docker image
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Exercise a GUI-only change on the second run
+        if: github.run_attempt == '2'
+        run: echo >> gui/src/utils/audio.test.ts
+      - name: Exercise a build script change on the third run
+        if: github.run_attempt == '3'
+        run: echo >> gui/build-wasm.sh
+      - name: Identify runner
+        run: lscpu | grep -E 'Model name|Architecture|CPU.s.:'
+      - name: Build locally
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -35,6 +44,30 @@ jobs:
             VITE_MODE=staging
           provenance: false
           sbom: false
-          push: ${{ github.event_name == 'push' && github.ref_name == 'dev' }}
-          tags: |
-            ${{ matrix.tag }}
+          load: true
+          push: false
+          tags: builder-bench:local
+          cache-from: ${{ matrix.cache }}
+      - name: Inspect the built image
+        run: |
+          docker run --rm --network none --entrypoint sh builder-bench:local -euc '
+            nginx -t
+            cd /usr/share/nginx/html
+            test -s index.html
+            find . -type f | wc -l
+            find . -type f -name "*.wasm" -exec sha256sum {} + | sort
+            find . -type f -name "*.wasm.gz" -exec gzip -t {} +
+            find . -type f ! -name "*.gz" -exec sha256sum {} + | LC_ALL=C sort | sha256sum
+          '
+      - name: Export only the WASM output stage
+        if: matrix.name == 'wasm-layer' && github.run_attempt == '1'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          target: wasm-assets
+          outputs: type=cacheonly
+          cache-to: type=gha,scope=bench-builder-wasm-v1,mode=min
+          provenance: false
+          sbom: false
+          push: false

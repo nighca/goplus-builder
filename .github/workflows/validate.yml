@@ -1,4 +1,4 @@
-name: Compare GUI test runtimes
+name: Compare Vitest workers on the same machine
 
 on:
   push:
@@ -8,34 +8,33 @@ permissions:
   contents: read
 
 jobs:
-  baseline:
+  paired:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults: &gui-defaults
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        order: ['default first', 'four first']
+    defaults:
       run:
         working-directory: gui
     steps:
-      - &checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
 
-      - &corepack
-        name: Enable Corepack
+      - name: Enable Corepack
         run: corepack enable
 
-      - &setup-node
-        name: Set up Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
           node-version: 24.11.1
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
-      - &install
-        name: Install Node modules
+      - name: Install Node modules
         run: pnpm install --frozen-lockfile
 
-      - &setup-go
-        name: Setup Go
+      - name: Setup Go
         uses: actions/setup-go@v7
         with:
           go-version: 1.26.x
@@ -48,16 +47,14 @@ jobs:
             tools/tutorial/go.sum
             tools/xgoexec-bundle/go.sum
 
-      - &machine
-        name: Identify runner
+      - name: Identify runner
         run: |
           uname -m
           nproc
           lscpu | grep -E 'Model name|Architecture|CPU.s.:'
           node -p 'require("node:os").availableParallelism()'
 
-      - &key
-        name: Compute WASM cache key
+      - name: Compute WASM cache key
         id: wasm-key
         run: |
           # Use the tracked tree, including local Go modules, without installed dependencies.
@@ -65,11 +62,10 @@ jobs:
           script=$(git rev-parse HEAD:gui/build-wasm.sh)
           echo "key=gui-test-wasm-v1-$RUNNER_OS-$RUNNER_ARCH-$(go env GOVERSION)-$(node -v)-$tools-$script" >> "$GITHUB_OUTPUT"
 
-      - &restore
-        name: Restore WASM for GUI tests
+      - name: Restore WASM for GUI tests
         id: wasm-cache
         uses: actions/cache/restore@v6
-        with: &test-wasm-cache
+        with:
           key: ${{ steps.wasm-key.outputs.key }}
           # LSP tests run spxls and use the import manifests from both executors.
           path: |
@@ -80,8 +76,7 @@ jobs:
             gui/src/assets/wasm/xgoexec-imports.json
             gui/src/assets/wasm/SHA256SUMS
 
-      - &prepare
-        name: Prepare WASM for GUI tests
+      - name: Prepare WASM for GUI tests
         run: |
           if [[ "${{ steps.wasm-cache.outputs.cache-hit }}" == true ]] && (cd src/assets/wasm && sha256sum -c SHA256SUMS); then
             exit 0
@@ -90,125 +85,45 @@ jobs:
           cd src/assets/wasm
           sha256sum wasm_exec.js spxls.wasm spxls-pkgdata.zip ispx-imports.json xgoexec-imports.json > SHA256SUMS
 
-      - &save
-        name: Save WASM for GUI tests
-        if: github.event_name == 'push' && steps.wasm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with: *test-wasm-cache
-
-      - &host
-        name: Test Host HTTP
-        working-directory: tools/hosthttp
-        run: pnpm test
-
-      - &test
-        name: Run Vitest
-        run: pnpm run test:coverage
-
-      - &check
-        name: Check LCOV scope and hit status
-        run: |
-          test "$(grep -c '^SF:' coverage/lcov.info)" = 859
-          awk -F, '
-            /^SF:/ { file=$0 }
-            /^FN:/ { print file,$0 }
-            /^FNDA:/ { print file,$2,(substr($1,6)+0>0) ? "hit" : "miss" }
-            /^DA:/ { print file,$1,($2+0>0) ? "hit" : "miss" }
-            /^BRDA:/ { print file,$1,$2,$3,($4+0>0) ? "hit" : "miss" }
-          ' coverage/lcov.info | LC_ALL=C sort | sha256sum
-
-  four-workers:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults: *gui-defaults
-    steps:
-      - *checkout
-      - *corepack
-      - *setup-node
-      - *install
-      - *setup-go
-      - *machine
-      - *key
-      - *restore
-      - *prepare
-      - *host
-      - name: Run Vitest
-        run: pnpm run test:coverage --maxWorkers=4
-      - *check
-
-  linux-arm:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
-    defaults: *gui-defaults
-    steps:
-      - *checkout
-      - *corepack
-      - *setup-node
-      - *install
-      - *setup-go
-      - *machine
-      - *key
-      - *restore
-      - *prepare
-      - *save
-      - *host
-      - *test
-      - *check
-
-  shard:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2]
-    timeout-minutes: 15
-    defaults: *gui-defaults
-    steps:
-      - *checkout
-      - *corepack
-      - *setup-node
-      - *install
-      - *setup-go
-      - *machine
-      - *key
-      - *restore
-      - *prepare
       - name: Test Host HTTP
-        if: matrix.part == 1
         working-directory: tools/hosthttp
         run: pnpm test
-      - name: Run Vitest
-        run: >-
-          pnpm run test:coverage --shard=${{ matrix.part }}/2
-          --reporter=default --reporter=blob
-          --outputFile.blob=reports/shard-${{ matrix.part }}.json
-      - name: Upload Vitest blob
-        uses: actions/upload-artifact@v7
-        with:
-          name: vitest-${{ github.run_attempt }}-${{ matrix.part }}
-          path: gui/reports/shard-${{ matrix.part }}.json
-          if-no-files-found: error
-          retention-days: 1
 
-  merge:
-    needs: shard
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults: *gui-defaults
-    steps:
-      - *checkout
-      - *corepack
-      - *setup-node
-      - *install
-      - name: Download Vitest blobs
-        uses: actions/download-artifact@v8
-        with:
-          pattern: vitest-${{ github.run_attempt }}-*
-          path: gui/reports
-          merge-multiple: true
-      - name: Merge coverage
+      - name: Run the same suite in both orders
+        env:
+          ORDER: ${{ matrix.order }}
         run: |
-          test -s reports/shard-1.json
-          test -s reports/shard-2.json
-          pnpm run test:coverage --mergeReports=reports
-      - *check
+          order=(default four)
+          if [[ "$ORDER" == 'four first' ]]; then order=(four default); fi
+          for workers in "${order[@]}"; do
+            args=()
+            if [[ "$workers" == four ]]; then args=(--maxWorkers=4); fi
+            echo "Measuring $workers"
+            time -p pnpm run test:coverage "${args[@]}"
+            cp coverage/lcov.info "$RUNNER_TEMP/$workers.lcov"
+          done
+
+      - name: Compare line, function and branch hits
+        run: |
+          python3 - <<'PYTHON'
+          import os, pathlib
+          def load(name):
+              data = {}
+              for line in pathlib.Path(os.environ['RUNNER_TEMP'], name + '.lcov').read_text().splitlines():
+                  if line.startswith('SF:'):
+                      file = line[3:]
+                      data[file] = {}
+                  elif line.startswith(('DA:', 'FNDA:', 'BRDA:')):
+                      key, count = line.rsplit(',', 1)
+                      if line.startswith('FNDA:'):
+                          count, key = line[5:].split(',', 1)
+                          key = 'FNDA:' + key
+                      data[file][key] = count not in ('0', '-')
+              return data
+          a, b = load('default'), load('four')
+          assert len(a) == 859 and a.keys() == b.keys()
+          for key in sorted(a):
+              if a[key] != b[key]:
+                  print(key, 'default', sorted(a[key].items() - b[key].items())[:10],
+                        'four', sorted(b[key].items() - a[key].items())[:10])
+          PYTHON
