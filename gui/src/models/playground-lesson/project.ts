@@ -1,13 +1,23 @@
-import { computed, reactive } from 'vue'
+import { computed, markRaw, reactive } from 'vue'
 import { z } from 'zod'
 import { ProjectType } from '@/apis/project'
-import { fromConfig, fromText, prefixFiles, toConfig, toText, unprefixFiles, type Files } from '../common/file'
+import { prefixFiles, type Files } from '../common/file'
 import { fromPortableLayout, toPortableLayout } from '../common/portable-layout'
+import { MediaPlanner, ProjectInput } from '../common/project-io'
+import {
+  PathConflictError,
+  fileEntries,
+  findPathConflict,
+  indexOccupiedPaths,
+  isValidProjectPath,
+  setFile
+} from '../common/project-path'
+import { JsonSource, TextSource, emitJsonConfig, parseJsonFile } from '../common/source'
 import { Project } from '../project'
 import { GameProject } from '../game/project'
 import { ensureValidImageName, ensureValidVideoName } from './asset-name'
-import { Image } from './image'
-import { Video } from './video'
+import { Image, getImageConfigPath } from './image'
+import { Video, getVideoConfigPath } from './video'
 
 export const configFilePath = 'index.json'
 export const mainLessonFilePath = 'main_lesson.gox'
@@ -26,6 +36,14 @@ const playgroundLessonProjectConfigSchema = z.object({
   copilotContext: z.string()
 })
 export type PlaygroundLessonProjectConfig = z.infer<typeof playgroundLessonProjectConfigSchema>
+
+function isValidEmbeddedRoot(root: string): boolean {
+  if (!isValidProjectPath(root)) return false
+  if (root === 'assets' || root === configFilePath || root === mainLessonFilePath) return false
+  if (root.startsWith('assets/images/') || root === 'assets/images') return false
+  if (root.startsWith('assets/videos/') || root === 'assets/videos') return false
+  return true
+}
 
 /** A lesson that runs an author-written tutorial program alongside the learner’s embedded game. */
 export class PlaygroundLessonProject extends Project {
@@ -46,7 +64,56 @@ export class PlaygroundLessonProject extends Project {
     copilotContext: ''
   }
   setConfig(config: Partial<PlaygroundLessonProjectConfig>) {
-    this.config = { ...this.config, ...config }
+    const next: PlaygroundLessonProjectConfig = {
+      ...this.config,
+      ...config,
+      project: config.project != null ? { ...this.config.project, ...config.project } : this.config.project
+    }
+    if (next.project.root !== this.config.project.root) {
+      this.assertEmbeddedRootAvailable(next.project.root)
+    }
+    this.config = next
+  }
+
+  private configSource: JsonSource<PlaygroundLessonProjectConfig> | null = null
+  private lessonCodeSource: TextSource | null = null
+  private unclaimedFiles: Files = markRaw({})
+
+  /** Check that required outer lesson paths do not collide with unclaimed files or the embedded root. */
+  assertRequiredPathsAvailable(paths: string[]) {
+    const { occupiedFiles, occupiedDirs } = indexOccupiedPaths(this.unclaimedFiles)
+    const embeddedPrefix = this.config.project.root + '/'
+    for (const target of paths) {
+      if (target === this.config.project.root || target.startsWith(embeddedPrefix)) {
+        throw new PathConflictError(target, this.config.project.root)
+      }
+      const conflict = findPathConflict(occupiedFiles, occupiedDirs, target)
+      if (conflict != null) throw new PathConflictError(target, conflict)
+    }
+  }
+
+  private assertEmbeddedRootAvailable(root: string) {
+    if (!isValidEmbeddedRoot(root)) {
+      throw new PathConflictError(root, root, `Invalid or overlapping embedded project root "${root}"`)
+    }
+    const { occupiedFiles, occupiedDirs } = indexOccupiedPaths(this.unclaimedFiles)
+    const rootPrefix = root + '/'
+    for (const file of occupiedFiles) {
+      if (file === root || file.startsWith(rootPrefix) || root.startsWith(file + '/')) {
+        throw new PathConflictError(root, file)
+      }
+    }
+    if (occupiedDirs.has(root)) {
+      throw new PathConflictError(root, root)
+    }
+    for (const video of this.videos) {
+      const p = getVideoConfigPath(video.name)
+      if (p.startsWith(rootPrefix)) throw new PathConflictError(root, p)
+    }
+    for (const image of this.images) {
+      const p = getImageConfigPath(image.name)
+      if (p.startsWith(rootPrefix)) throw new PathConflictError(root, p)
+    }
   }
 
   /** Lesson-local videos the tutorial program can play by name. */
@@ -54,6 +121,7 @@ export class PlaygroundLessonProject extends Project {
   /** Attaches the video to this lesson, choosing an available video name if needed. */
   addVideo(video: Video) {
     const name = ensureValidVideoName(video.name, this.videos)
+    this.assertRequiredPathsAvailable([getVideoConfigPath(name)])
     video.setName(name)
     video.setProject(this)
     this.videos.push(video)
@@ -71,6 +139,7 @@ export class PlaygroundLessonProject extends Project {
   /** Attaches the image to this lesson, choosing an available image name if needed. */
   addImage(image: Image) {
     const name = ensureValidImageName(image.name, this.images)
+    this.assertRequiredPathsAvailable([getImageConfigPath(name)])
     image.setName(name)
     image.setProject(this)
     this.images.push(image)
@@ -93,10 +162,17 @@ export class PlaygroundLessonProject extends Project {
     const lesson = reactive(this) as this
     const lessonFiles = computed(() => lesson.exportLessonFiles())
     const gameFiles = computed(() => toPortableLayout(lesson.project.export()))
-    this.exportFiles = () => ({
-      ...lessonFiles.value,
-      ...prefixFiles(gameFiles.value, lesson.config.project.root)
-    })
+    this.exportFiles = () => {
+      const merged: Files = {}
+      const { occupiedFiles, occupiedDirs } = indexOccupiedPaths(lessonFiles.value)
+      for (const [path, file] of fileEntries(lessonFiles.value)) setFile(merged, path, file)
+      for (const [path, file] of fileEntries(prefixFiles(gameFiles.value, lesson.config.project.root))) {
+        const conflict = findPathConflict(occupiedFiles, occupiedDirs, path)
+        if (conflict != null) throw new PathConflictError(path, conflict)
+        setFile(merged, path, file)
+      }
+      return merged
+    }
     this.addDisposer(() => {
       lesson.project.dispose()
       lesson.clearMedia()
@@ -108,17 +184,22 @@ export class PlaygroundLessonProject extends Project {
 
   protected async loadFiles(files: Files, signal?: AbortSignal) {
     signal?.throwIfAborted()
-    const index = files[configFilePath]
+    const input = new ProjectInput(files)
+    const index = input.claimFile(configFilePath)
     if (index == null) throw new Error(`file ${configFilePath} not found`)
-    const lessonFile = files[mainLessonFilePath]
+    const lessonFile = input.claimFile(mainLessonFilePath)
     if (lessonFile == null) throw new Error(`file ${mainLessonFilePath} not found`)
-    const [rawConfig, lessonCode, loadedVideos, loadedImages] = await Promise.all([
-      toConfig(index, signal),
-      toText(lessonFile, signal),
-      Video.loadAll(files, signal),
-      Image.loadAll(files, signal)
+
+    const [parsedConfig, lessonCodeSource, loadedVideos, loadedImages] = await Promise.all([
+      parseJsonFile(index, signal),
+      TextSource.load(lessonFile, signal),
+      Video.loadAll(input, signal),
+      Image.loadAll(input, signal)
     ])
-    const config = playgroundLessonProjectConfigSchema.parse(rawConfig)
+    const config = playgroundLessonProjectConfigSchema.parse(parsedConfig.raw)
+    if (!isValidEmbeddedRoot(config.project.root)) {
+      throw new Error(`Invalid embedded project root "${config.project.root}"`)
+    }
     const videos: Video[] = []
     for (const video of loadedVideos) {
       video.setName(ensureValidVideoName(video.name, videos))
@@ -130,17 +211,18 @@ export class PlaygroundLessonProject extends Project {
       images.push(image)
     }
 
-    // Keep the practice project instance so restoring a snapshot during undo or redo
-    // does not recreate its editor state.
-    // TODO: Make the in-place reload atomic. A failed or cancelled reload can leave the
-    // practice project out of sync with the rest of the lesson.
-    const gameFiles = unprefixFiles(files, config.project.root)
-    const game = await fromPortableLayout(gameFiles, ProjectType.Game)
+    const gameFiles = input.extractSubtree(config.project.root)
+    const game = await fromPortableLayout(gameFiles, ProjectType.Game, signal)
+    const unclaimed = input.unclaimed()
+
     await this.project.load(game, signal)
     signal?.throwIfAborted()
     this.getSignal().throwIfAborted()
+    this.configSource = new JsonSource(parsedConfig.raw, config, parsedConfig.rawFile, parsedConfig.format)
+    this.lessonCodeSource = lessonCodeSource
+    this.unclaimedFiles = unclaimed
     this.config = config
-    this.setLessonCode(lessonCode)
+    this.setLessonCode(lessonCodeSource.baseline)
     this.clearMedia()
     for (const video of videos) {
       video.setProject(this)
@@ -153,12 +235,28 @@ export class PlaygroundLessonProject extends Project {
   }
 
   private exportLessonFiles(): Files {
-    const files: Files = {
-      [configFilePath]: fromConfig(configFilePath, this.config),
-      [mainLessonFilePath]: fromText(mainLessonFilePath, this.lessonCode)
+    const planner = new MediaPlanner()
+    planner.protectFiles(this.unclaimedFiles)
+    planner.reserveRequired(configFilePath)
+    planner.reserveRequired(mainLessonFilePath)
+    for (const video of this.videos) video.collectMedia(planner)
+    for (const image of this.images) image.collectMedia(planner)
+    planner.plan()
+
+    const emitted: Files = {
+      [configFilePath]: emitJsonConfig(configFilePath, this.configSource, this.config),
+      [mainLessonFilePath]: (this.lessonCodeSource ?? new TextSource('', null)).export(
+        mainLessonFilePath,
+        this.lessonCode,
+        true
+      )!
     }
-    for (const video of this.videos) Object.assign(files, video.export())
-    for (const image of this.images) Object.assign(files, image.export())
-    return files
+    for (const video of this.videos) {
+      for (const [p, f] of fileEntries(video.exportConfigFiles(planner))) setFile(emitted, p, f)
+    }
+    for (const image of this.images) {
+      for (const [p, f] of fileEntries(image.exportConfigFiles(planner))) setFile(emitted, p, f)
+    }
+    return planner.buildFiles(emitted)
   }
 }

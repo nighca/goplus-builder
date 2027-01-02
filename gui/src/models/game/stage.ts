@@ -6,12 +6,16 @@
 import { reactive } from 'vue'
 import { filename } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
-import { toText, type Files, fromText } from '../common/file'
+import type { Files } from '../common/file'
+import { MediaPlanner, ProjectInput } from '../common/project-io'
+import { fileEntries, setFile } from '../common/project-path'
+import { TextSource, recallRuntimeId, rememberRuntimeId } from '../common/source'
 import type { Size } from '../common'
 import { ensureValidBackdropName, ensureValidWidgetName } from './common/asset-name'
 import { Backdrop, type RawBackdropConfig } from './backdrop'
 import { BackdropGen } from './gen/backdrop-gen'
 import { type RawWidgetConfig, type Widget, loadWidget } from './widget'
+import type { GameProject } from './project'
 
 export type StageInits = {
   backdropIndex: number
@@ -45,6 +49,7 @@ export type RawStageConfig = RawPhysicsConfig & {
   backdrops?: RawBackdropConfig[]
   backdropIndex?: number
   widgets?: RawWidgetConfig[]
+  builder_widgetOrder?: string[]
   map?: RawMapConfig
   /** whether to auto set collision layer, default true */
   autoSetCollisionLayer?: boolean
@@ -74,27 +79,56 @@ export enum LayerSortMode {
 }
 
 export const stageCodeFilePaths = ['main.spx', 'index.spx', 'main.gmx', 'index.gmx']
-const stageCodeFilePath = stageCodeFilePaths[0]
-const stageCodeFileName = filename(stageCodeFilePath)
+const defaultStageCodeFilePath = stageCodeFilePaths[0]
 
 export const defaultMapSize: MapSize = { width: 480, height: 360 }
 
+type StageOrigins = {
+  codeSource: TextSource | null
+  codeFilePath: string
+  loadedBackdrops: Backdrop[]
+  widgetOrderExplicit: boolean
+  mapWidthExplicit: boolean
+  mapHeightExplicit: boolean
+  mapModeExplicit: boolean
+}
+
 export class Stage extends Disposable {
+  project: GameProject | null = null
+  setProject(project: GameProject | null) {
+    this.project = project
+  }
+
   code: string
   setCode(code: string) {
     this.code = code
   }
-  codeFilePath = stageCodeFilePath
+  codeFilePath: string
 
   backdrops: Backdrop[]
-  private backdropIndex: number
+  private defaultBackdropId: string | null = null
+  private pendingBackdropIndex: number
+
   get defaultBackdrop(): Backdrop | null {
-    return this.backdrops[this.backdropIndex] ?? null
+    if (this.defaultBackdropId != null) {
+      const found = this.backdrops.find((b) => b.id === this.defaultBackdropId)
+      if (found != null) return found
+    }
+    return this.backdrops[this.pendingBackdropIndex] ?? this.backdrops[0] ?? null
   }
+
   setDefaultBackdrop(id: string) {
-    const idx = this.backdrops.findIndex((s) => s.id === id)
-    if (idx === -1) throw new Error(`backdrop ${id} not found`)
-    this.backdropIndex = idx
+    const found = this.backdrops.find((b) => b.id === id)
+    if (found == null) throw new Error(`backdrop ${id} not found`)
+    this.defaultBackdropId = found.id
+  }
+
+  get backdropIndex(): number {
+    if (this.defaultBackdropId != null) {
+      const idx = this.backdrops.findIndex((b) => b.id === this.defaultBackdropId)
+      if (idx >= 0) return idx
+    }
+    return this.pendingBackdropIndex
   }
 
   private prepareAddBackdrop(backdrop: Backdrop, preserve: boolean) {
@@ -104,6 +138,7 @@ export class Stage extends Disposable {
     }
     backdrop.setStage(this)
   }
+
   /** Add given backdrop to stage. */
   addBackdrop(
     backdrop: Backdrop,
@@ -115,7 +150,11 @@ export class Stage extends Disposable {
   ) {
     this.prepareAddBackdrop(backdrop, preserve)
     this.backdrops.push(backdrop)
+    if (this.defaultBackdropId == null && this.backdrops.length - 1 === this.pendingBackdropIndex) {
+      this.defaultBackdropId = backdrop.id
+    }
   }
+
   /** Add a backdrop after the specified reference backdrop. */
   addBackdropAfter(
     /** Backdrop to be added */
@@ -128,31 +167,21 @@ export class Stage extends Disposable {
      */
     preserve = false
   ) {
-    const index = this.backdrops.findIndex((s) => s.id === referenceId) // ensure referenceId exists
+    const index = this.backdrops.findIndex((s) => s.id === referenceId)
     if (index === -1) throw new Error(`backdrop ${referenceId} not found`)
     this.prepareAddBackdrop(backdrop, preserve)
     this.backdrops.splice(index + 1, 0, backdrop)
-    if (index < this.backdropIndex) {
-      this.backdropIndex = this.backdropIndex + 1
-    }
   }
 
   removeBackdrop(id: string): void {
     const idx = this.backdrops.findIndex((s) => s.id === id)
     if (idx === -1) {
-      throw new Error(`backdrop ${name} not found`)
+      throw new Error(`backdrop ${id} not found`)
     }
-
     const [removedBackdrop] = this.backdrops.splice(idx, 1)
     removedBackdrop.setStage(null)
-
-    // Maintain current backdrop's index if possible
-    if (this.backdropIndex === idx) {
-      this.backdropIndex = 0
-      // NOTE: if there is only one backdrop in the array
-      // and it is removed, the index will also be set to 0
-    } else if (this.backdropIndex > idx) {
-      this.backdropIndex = this.backdropIndex - 1
+    if (this.defaultBackdropId === id) {
+      this.defaultBackdropId = this.backdrops[0]?.id ?? null
     }
   }
 
@@ -161,11 +190,8 @@ export class Stage extends Disposable {
     if (from < 0 || from >= this.backdrops.length) throw new Error(`invalid from index: ${from}`)
     if (to < 0 || to >= this.backdrops.length) throw new Error(`invalid to index: ${to}`)
     if (from === to) return
-    const backdrop = this.backdrops[from]
-    const defaultBackdropId = this.defaultBackdrop?.id ?? null
-    this.backdrops.splice(from, 1)
+    const [backdrop] = this.backdrops.splice(from, 1)
     this.backdrops.splice(to, 0, backdrop)
-    if (defaultBackdropId != null) this.setDefaultBackdrop(defaultBackdropId)
   }
 
   /** Ongoing backdrop generations in this stage. */
@@ -200,8 +226,18 @@ export class Stage extends Disposable {
   }
 
   widgets: Widget[]
-  /** Zorder for widgets, will be merged with sprites in model `Project` */
-  widgetsZorder: string[]
+  private detachedWidgetsZorder: string[]
+  widgetOrderExplicit: boolean
+
+  /** Drawing order of widgets (derived from project's interleaved zorder when attached). */
+  get widgetsZorder(): string[] {
+    if (this.project != null) return this.project.getWidgetZorderIds()
+    return this.detachedWidgetsZorder
+  }
+  set widgetsZorder(ids: string[]) {
+    if (this.project != null) this.project.setWidgetZorderIds(ids)
+    else this.detachedWidgetsZorder = ids
+  }
 
   private prepareAddWidget(widget: Widget, preserve: boolean) {
     if (!preserve) {
@@ -211,6 +247,7 @@ export class Stage extends Disposable {
     widget.setStage(this)
     widget.addDisposer(() => widget.setStage(null))
   }
+
   /** Add given widget to stage. */
   addWidget(
     widget: Widget,
@@ -223,10 +260,13 @@ export class Stage extends Disposable {
     this.prepareAddWidget(widget, preserve)
     this.widgets.push(widget)
 
-    if (!this.widgetsZorder.includes(widget.id)) {
-      this.widgetsZorder = [...this.widgetsZorder, widget.id]
+    if (this.project != null) {
+      this.project.ensureWidgetInZorder(widget.id)
+    } else if (!this.detachedWidgetsZorder.includes(widget.id)) {
+      this.detachedWidgetsZorder = [...this.detachedWidgetsZorder, widget.id]
     }
   }
+
   /** Add a widget after the specified reference widget. */
   addWidgetAfter(
     /** Widget to be added */
@@ -239,47 +279,53 @@ export class Stage extends Disposable {
      */
     preserve = false
   ) {
-    const index = this.widgets.findIndex((s) => s.id === referenceId) // ensure referenceId exists
+    const index = this.widgets.findIndex((s) => s.id === referenceId)
     if (index === -1) throw new Error(`widget ${referenceId} not found`)
     this.prepareAddWidget(widget, preserve)
     this.widgets.splice(index + 1, 0, widget)
 
-    if (!this.widgetsZorder.includes(widget.id)) {
-      const idx = this.widgetsZorder.indexOf(referenceId)
-      if (idx === -1) this.widgetsZorder.push(widget.id)
-      else this.widgetsZorder.splice(idx + 1, 0, widget.id)
+    if (this.project != null) {
+      this.project.ensureWidgetInZorderAfter(widget.id, referenceId)
+    } else if (!this.detachedWidgetsZorder.includes(widget.id)) {
+      const idx = this.detachedWidgetsZorder.indexOf(referenceId)
+      if (idx === -1) this.detachedWidgetsZorder.push(widget.id)
+      else this.detachedWidgetsZorder.splice(idx + 1, 0, widget.id)
     }
   }
+
   removeWidget(id: string): void {
     const idx = this.widgets.findIndex((s) => s.id === id)
     if (idx === -1) {
       throw new Error(`widget ${id} not found`)
     }
-
     const [widget] = this.widgets.splice(idx, 1)
     widget.dispose()
 
-    this.widgetsZorder = this.widgetsZorder.filter((v) => v !== id)
+    if (this.project != null) {
+      this.project.removeWidgetFromZorder(id)
+    } else {
+      this.detachedWidgetsZorder = this.detachedWidgetsZorder.filter((v) => v !== id)
+    }
   }
-  /**
-   * Move a widget within the widgets array, without changing the widget zorder
-   * TODO: Consider merging this with set-widget-zorder
-   */
+
+  /** Move a widget within the widgets list, without changing drawing order (`zorder`). */
   moveWidget(from: number, to: number) {
     if (from < 0 || from >= this.widgets.length) throw new Error(`invalid from index: ${from}`)
     if (to < 0 || to >= this.widgets.length) throw new Error(`invalid to index: ${to}`)
     if (from === to) return
-    const widget = this.widgets[from]
-    this.widgets.splice(from, 1)
+    const [widget] = this.widgets.splice(from, 1)
     this.widgets.splice(to, 0, widget)
+    this.widgetOrderExplicit = true
   }
+
   private setWidgetZorderIdx(id: string, newIdx: number | ((idx: number, length: number) => number)) {
-    const idx = this.widgetsZorder.findIndex((v) => v === id)
+    const current = this.widgetsZorder
+    const idx = current.findIndex((v) => v === id)
     if (idx < 0) throw new Error(`widget ${id} not found in zorder`)
-    const newIdxVal = typeof newIdx === 'function' ? newIdx(idx, this.widgetsZorder.length) : newIdx
-    const newZorder = this.widgetsZorder.filter((v) => v !== id)
-    newZorder.splice(newIdxVal, 0, id)
-    this.widgetsZorder = newZorder
+    const newIdxVal = typeof newIdx === 'function' ? newIdx(idx, current.length) : newIdx
+    const next = current.filter((v) => v !== id)
+    next.splice(newIdxVal, 0, id)
+    this.widgetsZorder = next
   }
   upWidgetZorder(id: string) {
     this.setWidgetZorderIdx(id, (i, len) => Math.min(i + 1, len - 1))
@@ -328,18 +374,25 @@ export class Stage extends Disposable {
     this.extraConfig = extraConfig
   }
 
-  constructor(code: string = '', inits?: Partial<StageInits>) {
+  readonly codeSource: TextSource | null
+  readonly loadedBackdrops: Backdrop[]
+
+  constructor(code: string = '', inits?: Partial<StageInits>, origins?: StageOrigins) {
     super()
     this.code = code
+    this.codeFilePath = origins?.codeFilePath ?? defaultStageCodeFilePath
+    this.codeSource = origins?.codeSource ?? null
+    this.loadedBackdrops = origins?.loadedBackdrops ?? []
     this.backdrops = []
-    this.backdropIndex = inits?.backdropIndex ?? 0
+    this.pendingBackdropIndex = inits?.backdropIndex ?? 0
     this.backdropGens = []
     this.widgets = []
-    this.widgetsZorder = []
+    this.detachedWidgetsZorder = []
+    this.widgetOrderExplicit = origins?.widgetOrderExplicit ?? false
     this.addDisposer(() => {
       this.backdropGens.splice(0).forEach((g) => g.dispose())
       this.widgets.splice(0).forEach((w) => w.dispose())
-      this.widgetsZorder = []
+      this.detachedWidgetsZorder = []
     })
     this.mapWidth = inits?.mapWidth ?? defaultMapSize.width
     this.mapHeight = inits?.mapHeight ?? defaultMapSize.height
@@ -355,6 +408,7 @@ export class Stage extends Disposable {
       backdrops: backdropConfigs,
       backdropIndex,
       widgets: widgetConfigs,
+      builder_widgetOrder: widgetOrder,
       scenes: sceneConfigs,
       sceneIndex,
       costumes: costumeConfigs,
@@ -365,36 +419,81 @@ export class Stage extends Disposable {
       globalFriction,
       globalAirDrag,
       layerSortMode,
-      autoSetCollisionLayer,
+      autoSetCollisionLayer: _autoSetCollisionLayer,
       ...extraConfig
     }: RawStageConfig,
-    files: Files
+    filesOrInput: Files | ProjectInput,
+    options?: { configFile?: import('../common/file').File | null }
   ) {
-    // TODO: empty stage
-    const codeFilePath = stageCodeFilePaths.find((path) => files[path])
-    const code = codeFilePath != null ? await toText(files[codeFilePath]!) : ''
-    const stage = new Stage(code, {
-      backdropIndex: backdropIndex ?? sceneIndex ?? currentCostumeIndex,
-      mapWidth: map?.width,
-      mapHeight: map?.height,
-      mapMode: getMapMode(map?.mode),
-      layerSortMode,
-      extraConfig
-    })
+    const input = filesOrInput instanceof ProjectInput ? filesOrInput : new ProjectInput(filesOrInput)
+    let foundCodePath: string | null = null
+    let codeFile = null
+    for (const candidate of stageCodeFilePaths) {
+      const f = input.claimFile(candidate)
+      if (f != null) {
+        foundCodePath = candidate
+        codeFile = f
+        break
+      }
+    }
+    const codeSource = await TextSource.load(codeFile)
+    const rawBackdrops = backdropConfigs ?? sceneConfigs ?? costumeConfigs ?? []
     const backdrops = await Promise.all(
-      (backdropConfigs ?? sceneConfigs ?? costumeConfigs ?? []).map((c) => Backdrop.load(c, files))
+      rawBackdrops.map((c, idx) =>
+        Backdrop.load(c, input, { runtimeId: recallRuntimeId(options?.configFile, `backdrop:${idx}`) })
+      )
     )
+
+    const resolvedBackdropIndex = backdropIndex ?? sceneIndex ?? currentCostumeIndex ?? 0
+    const stage = new Stage(
+      codeSource.baseline,
+      {
+        backdropIndex: resolvedBackdropIndex,
+        mapWidth: map?.width,
+        mapHeight: map?.height,
+        mapMode: getMapMode(map?.mode),
+        layerSortMode,
+        extraConfig
+      },
+      {
+        codeSource,
+        codeFilePath: foundCodePath ?? defaultStageCodeFilePath,
+        loadedBackdrops: [...backdrops],
+        widgetOrderExplicit: widgetOrder != null,
+        mapWidthExplicit: map?.width != null,
+        mapHeightExplicit: map?.height != null,
+        mapModeExplicit: map?.mode != null
+      }
+    )
+
     for (const backdrop of backdrops) {
       stage.addBackdrop(backdrop, true)
     }
-    const backdropGens = await BackdropGen.loadAll(files)
-    for (const gen of backdropGens) {
-      stage.addBackdropGen(gen, true)
+    if (backdrops[resolvedBackdropIndex] != null) {
+      stage.setDefaultBackdrop(backdrops[resolvedBackdropIndex].id)
     }
-    const widgets = (widgetConfigs ?? []).map((c) => loadWidget(c))
-    for (const widget of widgets) {
+
+    const backdropGenNames = input.listResourceDirs('assets/backdrop-gens', 'index.json')
+    if (backdropGenNames.length > 0) {
+      const backdropGenFiles = input.claimMatching((p) =>
+        backdropGenNames.some((name) => p.startsWith(`assets/backdrop-gens/${name}/`))
+      )
+      const backdropGens = await BackdropGen.loadAll(backdropGenFiles)
+      for (const gen of backdropGens) {
+        stage.addBackdropGen(gen, true)
+      }
+    }
+
+    const loadedWidgets = (widgetConfigs ?? []).map((c, idx) =>
+      loadWidget(c, recallRuntimeId(options?.configFile, `widget:${idx}`))
+    )
+    const orderedWidgets = orderWidgets(loadedWidgets, widgetOrder)
+    for (const widget of orderedWidgets) {
       stage.addWidget(widget, true)
     }
+    // Preserve original drawing order (from zorder) in detachedWidgetsZorder even when widget list is ordered differently.
+    stage.detachedWidgetsZorder = loadedWidgets.map((w) => w.id)
+
     stage.setPhysics({
       enabled: physicsEnabled === true,
       gravity: globalGravity,
@@ -404,41 +503,105 @@ export class Stage extends Disposable {
     return stage
   }
 
-  export({ includeGens = false }: { includeGens?: boolean } = {}): [RawStageConfig, Files] {
-    const files: Files = {}
-    const backdropConfigs: RawBackdropConfig[] = []
-    files[stageCodeFilePath] = fromText(stageCodeFileName, this.code)
-    for (const backdrop of this.backdrops) {
-      const [backdropConfig, backdropFiles] = backdrop.export()
-      backdropConfigs.push(backdropConfig)
-      Object.assign(files, backdropFiles)
+  collectMedia(planner: MediaPlanner) {
+    const willEmitCode =
+      this.codeSource == null ? true : this.code !== this.codeSource.baseline || this.codeSource.rawFile != null
+    if (willEmitCode) planner.reserveRequired(this.codeFilePath)
+    for (let i = 0; i < this.backdrops.length; i++) {
+      const backdrop = this.backdrops[i]
+      backdrop.collectMedia(planner, 'assets', this.backdropMediaUseId(i, backdrop))
     }
-    const { backdropIndex, mapWidth, mapHeight, mapMode } = this
+  }
+
+  private backdropMediaUseId(index: number, backdrop: Backdrop) {
+    return `stage:backdrop:${index}:${backdrop.id}`
+  }
+
+  exportConfigAndFiles(
+    planner: MediaPlanner,
+    { includeGens = false, configFile }: { includeGens?: boolean; configFile?: import('../common/file').File } = {}
+  ): {
+    backdrops: RawBackdropConfig[]
+    backdropsChanged: boolean
+    files: Files
+    stageFields: RawStageConfig
+  } {
+    const files: Files = {}
+    const codeFile =
+      this.codeSource != null
+        ? this.codeSource.export(this.codeFilePath, this.code, false)
+        : new TextSource('', null).export(this.codeFilePath, this.code, true)
+    if (codeFile != null) setFile(files, this.codeFilePath, codeFile)
+
+    const backdropResults = this.backdrops.map((b, idx) => {
+      const resolvedPath = planner.getRelativePath(this.backdropMediaUseId(idx, b))
+      return b.exportConfig(resolvedPath)
+    })
+    const backdropsSame =
+      this.backdrops.length === this.loadedBackdrops.length &&
+      this.backdrops.every((b, i) => b === this.loadedBackdrops[i])
+    const backdropsChanged = !backdropsSame || backdropResults.some((r) => r.changed)
+
+    if (configFile != null) {
+      for (let i = 0; i < this.backdrops.length; i++) {
+        rememberRuntimeId(configFile, `backdrop:${i}`, this.backdrops[i].id)
+      }
+    }
+
+    if (includeGens) {
+      for (const gen of this.backdropGens) {
+        for (const [p, f] of fileEntries(gen.export())) setFile(files, p, f)
+      }
+    }
+
+    const stageFields: RawStageConfig = {
+      backdrops: backdropResults.map((r) => r.config),
+      backdropIndex: this.backdropIndex,
+      map: { width: this.mapWidth, height: this.mapHeight, mode: this.mapMode },
+      physics: this.physics.enabled,
+      globalGravity: this.physics.gravity,
+      globalFriction: this.physics.friction,
+      globalAirDrag: this.physics.airDrag,
+      layerSortMode: this.layerSortMode,
+      autoSetCollisionLayer: !this.physics.enabled
+    }
+
+    return {
+      backdrops: backdropResults.map((r) => r.config),
+      backdropsChanged,
+      files,
+      stageFields
+    }
+  }
+
+  /** Standalone export helper kept for isolated unit tests. */
+  export({ includeGens = false }: { includeGens?: boolean } = {}): [RawStageConfig, Files] {
+    const planner = new MediaPlanner()
+    this.collectMedia(planner)
+    planner.plan()
+    const { stageFields, files } = this.exportConfigAndFiles(planner, { includeGens })
     const widgetsConfig: RawWidgetConfig[] = this.widgetsZorder.map((id) => {
       const widget = this.widgets.find((w) => w.id === id)
       if (widget == null) throw new Error(`widget ${id} not found`)
       return widget.export()
     })
     const config: RawStageConfig = {
-      backdrops: backdropConfigs,
-      backdropIndex: backdropIndex,
+      ...stageFields,
       widgets: widgetsConfig,
-      map: { width: mapWidth, height: mapHeight, mode: mapMode },
-      physics: this.physics.enabled,
-      globalGravity: this.physics.gravity,
-      globalFriction: this.physics.friction,
-      globalAirDrag: this.physics.airDrag,
-      layerSortMode: this.layerSortMode,
-      autoSetCollisionLayer: !this.physics.enabled,
       ...this.extraConfig
     }
-    if (includeGens) {
-      for (const gen of this.backdropGens) {
-        Object.assign(files, gen.export())
-      }
-    }
-    return [config, files]
+    return [config, planner.buildFiles(files)]
   }
+}
+
+function orderWidgets(widgets: Widget[], order: string[] | undefined): Widget[] {
+  if (order == null || order.length === 0) return widgets
+  const orderMap = new Map(order.map((id, idx) => [id, idx]))
+  return widgets.slice().sort((a, b) => {
+    const ai = a.persistedId != null ? orderMap.get(a.persistedId) ?? -1 : -1
+    const bi = b.persistedId != null ? orderMap.get(b.persistedId) ?? -1 : -1
+    return ai - bi
+  })
 }
 
 // In Builder we support repeat, fillRatio, and actualSize.
@@ -455,3 +618,5 @@ function getMapMode(mode?: string): MapMode {
   if (mode === 'actualSize') return MapMode.actualSize
   return MapMode.fillRatio
 }
+
+export { filename }

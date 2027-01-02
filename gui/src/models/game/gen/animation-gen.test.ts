@@ -106,7 +106,9 @@ describe('AnimationGen', () => {
     expect(gen.result).toBe(animation)
     expect(animation.name).toBe('walk')
     expect(animation.costumes).toHaveLength(5)
-    expect(animation.duration).toBe(1.1)
+    // SPX derives duration from positive integer FPS: ceil(5 / 1.1) = 5 FPS -> 1.0s.
+    expect(animation.frameFps).toBe(5)
+    expect(animation.duration).toBe(1)
     genState.dispose()
     project.dispose()
   })

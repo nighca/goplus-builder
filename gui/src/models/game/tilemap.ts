@@ -3,6 +3,8 @@ import { resolve } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
 
 import { File, fromConfig, listAllFiles, toConfig, type Files } from '../common/file'
+import { ProjectInput } from '../common/project-io'
+import { getFile, setFile } from '../common/project-path'
 import type { Size } from '../common'
 import { CollisionShapeType, type CollisionPivot, type CollisionShapeParams } from './sprite'
 
@@ -195,7 +197,7 @@ export class Decorator {
 
   static load({ path, ...config }: RawDecoratorConfig, dir: string, files: Files) {
     if (path == null) throw new Error('path expected for decorator')
-    const imgFile = files[resolve(dir, path)]
+    const imgFile = getFile(files, resolve(dir, path))
     if (imgFile == null) throw new Error(`file ${path} for decorator ${config.name} not found`)
     return new Decorator(imgFile, config)
   }
@@ -307,7 +309,12 @@ export class DumbTilemap extends Disposable {
     markRaw(this)
   }
 
-  static async load(rawTilemapPath: string, parentDir: string, files: Files): Promise<DumbTilemap | null> {
+  static async load(
+    rawTilemapPath: string,
+    parentDir: string,
+    files: Files,
+    input?: ProjectInput
+  ): Promise<DumbTilemap | null> {
     const tilemapFiles: Files = {}
     const tilemapPath = resolve(parentDir, rawTilemapPath)
     const tilemapsAssetsPath = resolve(parentDir, tilemapsAssetsPathName)
@@ -315,11 +322,14 @@ export class DumbTilemap extends Disposable {
     // https://github.com/goplus/spx/blob/v4.0.1/internal/tilemap/load.go#L138-L140
     const isDirectory = !rawTilemapPath.includes('.json')
     const configPath = isDirectory ? resolve(tilemapPath, 'tilemap.json') : tilemapPath
-    const tilemapFile = files[configPath]
+    const tilemapFile = getFile(files, configPath)
     if (tilemapFile == null) throw new Error(`tilemap file not found: ${configPath}`)
-    tilemapFiles[configPath] = tilemapFile
+    setFile(tilemapFiles, configPath, tilemapFile)
     const resourcesPath = isDirectory ? tilemapPath : tilemapsAssetsPath
     // Keep other maps under tilemaps/ available for runtime loadTilemap calls.
+    // Notice we intentionally do NOT claim opaque tilemap files in ProjectInput:
+    // keeping them in unclaimedFiles preserves them conservatively even if tilemapPath is cleared,
+    // and MediaPlanner allows shared backdrop textures to reuse protected files without conflict.
     const others = Object.keys(files).filter(
       (filePath) =>
         (filePath.startsWith(tilemapsAssetsPath + '/') || filePath.startsWith(resourcesPath + '/')) &&
@@ -328,12 +338,15 @@ export class DumbTilemap extends Disposable {
         !filePath.endsWith('.import')
     )
     for (const filePath of others) {
-      tilemapFiles[filePath] = files[filePath]
+      const f = getFile(files, filePath)
+      if (f != null) setFile(tilemapFiles, filePath, f)
     }
-    const decoratorFile = isDirectory ? files[resolve(tilemapPath, 'decorator.json')] : tilemapFile
+    const decoratorPath = isDirectory ? resolve(tilemapPath, 'decorator.json') : configPath
+    const decoratorFile = getFile(files, decoratorPath)
     const config =
       decoratorFile == null ? null : ((await toConfig(decoratorFile)) as Pick<RawTilemapConfig, 'decorators'>)
     const decorators = (config?.decorators ?? []).map((d) => Decorator.load(d, resourcesPath, files))
+    void input
     return new DumbTilemap(rawTilemapPath, tilemapFiles, decorators)
   }
 

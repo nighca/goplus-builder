@@ -21,6 +21,7 @@ export type BaseRawWidgetConfig = Omit<BaseWidgetInits, 'id'> & {
 
 export abstract class BaseWidget extends Disposable {
   id: string
+  persistedId: string | null
   type: WidgetType
 
   stage: Stage | null = null
@@ -55,7 +56,7 @@ export abstract class BaseWidget extends Disposable {
     this.visible = visible
   }
 
-  constructor(name: string, type: WidgetType, inits?: BaseWidgetInits) {
+  constructor(name: string, type: WidgetType, inits?: BaseWidgetInits, persistedId?: string | null) {
     super()
     this.name = name
     this.type = type
@@ -63,11 +64,12 @@ export abstract class BaseWidget extends Disposable {
     this.y = inits?.y ?? 0
     this.size = inits?.size ?? 1
     this.visible = inits?.visible ?? false
-    this.id = inits?.id ?? nanoid()
+    this.id = persistedId ?? inits?.id ?? nanoid()
+    this.persistedId = persistedId !== undefined ? persistedId : inits?.id ?? null
     return reactive(this) as this
   }
 
-  export(): BaseRawWidgetConfig {
+  export(forcePersistId = false): BaseRawWidgetConfig {
     return {
       type: this.type,
       name: this.name,
@@ -75,7 +77,7 @@ export abstract class BaseWidget extends Disposable {
       y: this.y,
       size: this.size,
       visible: this.visible,
-      builder_id: this.id
+      builder_id: this.persistedId ?? (forcePersistId ? this.id : undefined)
     }
   }
 }

@@ -1,7 +1,10 @@
-import { reactive } from 'vue'
+import { isEqual } from 'lodash'
+import { markRaw, reactive } from 'vue'
 import { z } from 'zod'
 import { ProjectType } from '@/apis/project'
-import { fromConfig, fromText, toConfig, toText, type Files } from '../common/file'
+import type { Files } from '../common/file'
+import { MediaPlanner, ProjectInput } from '../common/project-io'
+import { JsonSource, TextSource, emitJsonConfig, parseJsonFile, readStrictUtf8 } from '../common/source'
 import { Project } from '../project'
 
 const configFilePath = 'index.json'
@@ -28,28 +31,55 @@ export class GuidedLessonProject extends Project {
     this.prompt = prompt
   }
 
+  private configSource: JsonSource<RawGuidedLessonConfig> | null = null
+  private promptSource: TextSource | null = null
+  private unclaimedFiles: Files = markRaw({})
+
   constructor(key: string | null = null) {
     super(key)
     return reactive(this) as this
   }
 
   protected async loadFiles(files: Files, signal?: AbortSignal) {
-    const index = files[configFilePath]
-    const promptFile = files[promptFilePath]
-    if (index == null || promptFile == null)
+    const input = new ProjectInput(files)
+    const index = input.claimFile(configFilePath)
+    const promptFile = input.claimFile(promptFilePath)
+    if (index == null || promptFile == null) {
       throw new Error(`Guided lesson requires ${configFilePath} and ${promptFilePath}`)
-    const [config, prompt] = await Promise.all([toConfig(index, signal), toText(promptFile, signal)])
-    const { entrypoint } = rawGuidedLessonConfigSchema.parse(config)
+    }
+    const [parsedConfig, promptSource, newConfigText] = await Promise.all([
+      parseJsonFile(index, signal),
+      TextSource.load(promptFile, signal),
+      readStrictUtf8(index, signal)
+    ])
+    const { entrypoint } = rawGuidedLessonConfigSchema.parse(parsedConfig.raw)
     signal?.throwIfAborted()
+    const unclaimed = input.unclaimed()
+    const sameContent =
+      entrypoint === this.entrypoint &&
+      promptSource.baseline === this.prompt &&
+      Object.keys(unclaimed).length === 0 &&
+      Object.keys(this.unclaimedFiles).length === 0 &&
+      isEqual(parsedConfig.raw, { entrypoint }) &&
+      (this.configSource == null ||
+        (await readStrictUtf8(this.exportFiles()[configFilePath]!, signal)) === newConfigText)
+    if (sameContent) return
+    this.configSource = new JsonSource(parsedConfig.raw, { entrypoint }, parsedConfig.rawFile, parsedConfig.format)
+    this.promptSource = promptSource
+    this.unclaimedFiles = unclaimed
     this.setEntrypoint(entrypoint)
-    this.setPrompt(prompt)
+    this.setPrompt(promptSource.baseline)
   }
 
   protected exportFiles(): Files {
-    const config: RawGuidedLessonConfig = { entrypoint: this.entrypoint }
-    return {
-      [configFilePath]: fromConfig(configFilePath, config),
-      [promptFilePath]: fromText(promptFilePath, this.prompt)
+    const planner = new MediaPlanner()
+    planner.protectFiles(this.unclaimedFiles)
+    planner.reserveRequired(configFilePath)
+    planner.reserveRequired(promptFilePath)
+    const emitted: Files = {
+      [configFilePath]: emitJsonConfig(configFilePath, this.configSource, { entrypoint: this.entrypoint }),
+      [promptFilePath]: (this.promptSource ?? new TextSource('', null)).export(promptFilePath, this.prompt, true)!
     }
+    return planner.buildFiles(emitted)
   }
 }

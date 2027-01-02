@@ -1,7 +1,8 @@
-import { computed, reactive, toRaw } from 'vue'
+import { computed, markRaw, reactive, toRaw } from 'vue'
 import { Disposable } from '@/utils/disposable'
 import { type ProjectExtraSettings, ProjectType } from '@/apis/project'
 import type { File, Files } from './common/file'
+import type { JsonSource, TextSource } from './common/source'
 
 /**
  * Editable metadata. A snapshot supplies every field so undo can clear absent values.
@@ -27,12 +28,26 @@ export type ProjectMetadata = {
 }
 
 /**
+ * Immutable source bindings for portable root metadata files (`builder-meta.json`,
+ * `builder-thumbnail.*`, `builder-ai-description.*`), carried across snapshots so
+ * untouched metadata files round-trip byte-identically without polluting `files`.
+ */
+export type PortableMetaSource = Readonly<{
+  metaSource: JsonSource | null
+  thumbnailPath: string | null
+  thumbnailFile: File | null
+  aiDescriptionSource: TextSource
+  aiDescriptionHashSource: TextSource
+}>
+
+/**
  * The complete editable snapshot shared by history, change tracking and storage.
  * Cloud identity, revision and release state stay with the storage record.
  */
 export type ProjectSerialized = {
   metadata: ProjectMetadata
   files: Files
+  portableMeta?: PortableMetaSource
 }
 
 export const defaultProjectMetadata: Readonly<ProjectMetadata> = {
@@ -137,6 +152,8 @@ export abstract class Project extends Disposable implements IProject {
     this.aiDescriptionHash = hash
   }
 
+  private portableMetaSource: PortableMetaSource | null = null
+
   readonly export: () => ProjectSerialized
 
   protected constructor(readonly key: string | null = null) {
@@ -149,28 +166,35 @@ export abstract class Project extends Disposable implements IProject {
     const project = reactive(this) as this
     // Cache files independently so metadata edits keep the same file references.
     const files = computed(() => exportFiles(project))
-    const snapshot = computed<ProjectSerialized>(() => ({
-      metadata: {
-        type: project.type,
-        displayName: project.displayName,
-        description: project.description,
-        instructions: project.instructions,
-        thumbnail: project.thumbnail,
-        // IndexedDB cannot store Vue proxies.
-        extraSettings: toRaw(project.extraSettings),
-        aiDescription: project.aiDescription,
-        aiDescriptionHash: project.aiDescriptionHash
-      },
-      files: files.value
-    }))
+    const snapshot = computed<ProjectSerialized>(() => {
+      const result: ProjectSerialized = {
+        metadata: {
+          type: project.type,
+          displayName: project.displayName,
+          description: project.description,
+          instructions: project.instructions,
+          thumbnail: project.thumbnail,
+          // IndexedDB cannot store Vue proxies.
+          extraSettings: toRaw(project.extraSettings),
+          aiDescription: project.aiDescription,
+          aiDescriptionHash: project.aiDescriptionHash
+        },
+        files: files.value
+      }
+      if (project.portableMetaSource != null) {
+        result.portableMeta = toRaw(project.portableMetaSource)
+      }
+      return result
+    })
     return () => snapshot.value
   }
 
-  async load({ metadata, files }: ProjectSerialized, signal?: AbortSignal) {
+  async load({ metadata, files, portableMeta }: ProjectSerialized, signal?: AbortSignal) {
     signal?.throwIfAborted()
     if (metadata.type !== this.type) throw new Error(`Expected ${this.type} project, received ${metadata.type}`)
     // A metadata-only undo must preserve live sprites, media and editor selections.
     if (files !== this.export().files) await this.loadFiles(files, signal)
+    this.portableMetaSource = portableMeta != null ? markRaw(portableMeta) : null
     this.setDisplayName(metadata.displayName)
     this.setDescription(metadata.description)
     this.setInstructions(metadata.instructions)

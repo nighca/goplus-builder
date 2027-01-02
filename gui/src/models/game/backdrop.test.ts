@@ -89,9 +89,14 @@ describe('Backdrop', () => {
 
     expect(backdrop.pivot).toEqual({ x: 100, y: 75 })
 
-    const [config] = backdrop.export({ includeId: false })
-    expect(config.x).toBe(200)
-    expect(config.y).toBe(150)
+    // Untouched omitted x/y remain omitted for lossless round-trip; editing pivot writes them.
+    const [untouched] = backdrop.export({ includeId: false })
+    expect(untouched.x).toBeUndefined()
+    expect(untouched.y).toBeUndefined()
+    backdrop.setPivot({ x: 50, y: 25 })
+    const [edited] = backdrop.export({ includeId: false })
+    expect(edited.x).toBe(100)
+    expect(edited.y).toBe(50)
   })
 
   it('should ignore legacy meaningless x and y when faceRight is present', async () => {

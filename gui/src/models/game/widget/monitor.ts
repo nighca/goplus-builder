@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import { JsonSource, type JsonObject } from '@/models/common/source'
 import { getWidgetName } from '../common/asset-name'
 import { BaseWidget, type BaseWidgetInits, type BaseRawWidgetConfig } from './widget'
 import { defaultMapSize } from '../stage'
@@ -42,9 +43,14 @@ export type RawMonitorConfig = BaseRawWidgetConfig & {
   val?: string
 }
 
+type MonitorOrigins = {
+  persistedId: string | null
+  jsonSource: JsonSource<RawMonitorConfig> | null
+}
+
 const supportedModes: MonitorMode[] = [1, 2, 3, 4]
 const supportedStyles: MonitorStyle[] = ['default', 'scratch']
-const defaultMonitorStyle = 'default'
+const defaultMonitorStyle: MonitorStyle = 'default'
 function isMonitorMode(mode: number): mode is MonitorMode {
   return supportedModes.includes(mode as MonitorMode)
 }
@@ -81,12 +87,7 @@ export class Monitor extends BaseWidget {
     this.label = label
   }
 
-  /**
-   * Target name: empty string for stage, sprite name for sprite.
-   * Unlike other id-based references (e.g., animation→sound, sprite→animation, zorder→sprite),
-   * here we store the name directly because Monitor's export/load doesn't have access to the
-   * project's sprite list. Sprite renames are handled by manually syncing in `useRenameSprite`.
-   */
+  /** Target name: empty string for stage, sprite name for sprite. */
   target: string
   setTarget(target: string) {
     this.target = target
@@ -98,8 +99,10 @@ export class Monitor extends BaseWidget {
     this.variableName = name
   }
 
-  constructor(name: string, inits: MonitorInits) {
-    super(name, 'monitor', inits)
+  private readonly jsonSource: JsonSource<RawMonitorConfig> | null
+
+  constructor(name: string, inits: MonitorInits, origins?: MonitorOrigins) {
+    super(name, 'monitor', inits, origins != null ? origins.persistedId : undefined)
     const { fontPreferences } = inits
     this.mode = inits.mode ?? 1
     this.color = inits.color ?? null
@@ -113,6 +116,7 @@ export class Monitor extends BaseWidget {
     this.label = inits.label ?? ''
     this.target = inits.target ?? ''
     this.variableName = inits.variableName ?? ''
+    this.jsonSource = origins?.jsonSource ?? null
     return reactive(this) as this
   }
 
@@ -132,7 +136,8 @@ export class Monitor extends BaseWidget {
     })
   }
 
-  static load({ builder_id: id, type, name, mode, style, val, ...inits }: RawMonitorConfig) {
+  static load(rawConfig: RawMonitorConfig, runtimeId?: string) {
+    const { builder_id: rawId, type, name, mode, style, val, ...inits } = rawConfig
     if (type !== 'monitor') throw new Error(`unexpected type ${type}`)
     if (name == null) throw new Error('name expected for monitor')
     if (mode == null || !isMonitorMode(mode)) {
@@ -147,52 +152,112 @@ export class Monitor extends BaseWidget {
     }
     if (val == null) throw new Error(`val expected for monitor ${name}`)
     const variableName = val.startsWith(legacyValPrefix) ? val.slice(legacyValPrefix.length) : val
-    return new Monitor(name, {
-      ...inits,
-      id,
+    const persistedId = rawId ?? null
+    const resolvedStyle: MonitorStyle = style != null && isMonitorStyle(style) ? style : defaultMonitorStyle
+    const baseline: RawMonitorConfig = {
+      type: 'monitor',
+      name,
+      x: inits.x ?? 0,
+      y: inits.y ?? 0,
+      size: inits.size ?? 1,
+      visible: inits.visible ?? false,
+      builder_id: persistedId ?? undefined,
       mode,
-      style: style != null && isMonitorStyle(style) ? style : defaultMonitorStyle,
-      variableName
-    })
+      color: inits.color ?? undefined,
+      style: resolvedStyle,
+      fontPreferences: fontPreferences == null ? undefined : [...fontPreferences],
+      sliderMin: mode === 3 ? inits.sliderMin ?? 0 : undefined,
+      sliderMax: mode === 3 ? inits.sliderMax ?? 100 : undefined,
+      isDiscrete: mode === 3 ? inits.isDiscrete ?? true : undefined,
+      width: mode === 4 ? inits.width ?? 0 : undefined,
+      height: mode === 4 ? inits.height ?? 0 : undefined,
+      label: inits.label ?? '',
+      target: inits.target ?? '',
+      val: variableName
+    }
+    const jsonSource = new JsonSource(rawConfig as JsonObject, baseline)
+    return new Monitor(
+      name,
+      {
+        ...inits,
+        id: persistedId ?? runtimeId,
+        mode,
+        style: resolvedStyle,
+        variableName
+      },
+      { persistedId, jsonSource }
+    )
   }
 
   clone(preserveId = false) {
-    return new Monitor(this.name, {
-      id: preserveId ? this.id : undefined,
-      x: this.x,
-      y: this.y,
-      size: this.size,
-      visible: this.visible,
-      mode: this.mode,
-      color: this.color,
-      style: this.style,
-      fontPreferences: this.fontPreferences,
-      sliderMin: this.sliderMin,
-      sliderMax: this.sliderMax,
-      isDiscrete: this.isDiscrete,
-      width: this.width,
-      height: this.height,
-      label: this.label,
-      target: this.target,
-      variableName: this.variableName
-    })
+    return new Monitor(
+      this.name,
+      {
+        id: preserveId ? this.id : undefined,
+        x: this.x,
+        y: this.y,
+        size: this.size,
+        visible: this.visible,
+        mode: this.mode,
+        color: this.color,
+        style: this.style,
+        fontPreferences: this.fontPreferences,
+        sliderMin: this.sliderMin,
+        sliderMax: this.sliderMax,
+        isDiscrete: this.isDiscrete,
+        width: this.width,
+        height: this.height,
+        label: this.label,
+        target: this.target,
+        variableName: this.variableName
+      },
+      {
+        persistedId: preserveId ? this.persistedId : null,
+        jsonSource: this.jsonSource?.clone() ?? null
+      }
+    )
   }
 
-  export(): RawMonitorConfig {
-    // Follow spx's mode-specific configuration. Inactive mode settings are intentionally omitted;
-    // if mode switching is added to the editor, preserve them across save/load as well.
-    return {
-      ...super.export(),
+  exportConfig(forcePersistId = false): { config: RawMonitorConfig; changed: boolean } {
+    const current: RawMonitorConfig = {
+      ...super.export(forcePersistId),
       type: 'monitor',
-      ...(this.color != null ? { color: this.color } : {}),
+      color: this.color ?? undefined,
       label: this.label,
       mode: this.mode,
       style: this.style,
-      ...(this.fontPreferences != null ? { fontPreferences: [...this.fontPreferences] } : {}),
+      fontPreferences: this.fontPreferences == null ? undefined : [...this.fontPreferences],
       target: this.target,
       val: this.variableName,
-      ...(this.mode === 3 ? { sliderMin: this.sliderMin, sliderMax: this.sliderMax, isDiscrete: this.isDiscrete } : {}),
-      ...(this.mode === 4 ? { width: this.width, height: this.height } : {})
+      sliderMin: this.mode === 3 ? this.sliderMin : undefined,
+      sliderMax: this.mode === 3 ? this.sliderMax : undefined,
+      isDiscrete: this.mode === 3 ? this.isDiscrete : undefined,
+      width: this.mode === 4 ? this.width : undefined,
+      height: this.mode === 4 ? this.height : undefined
     }
+    if (this.jsonSource == null) {
+      const clean: RawMonitorConfig = {
+        ...super.export(true),
+        type: 'monitor',
+        ...(this.color != null ? { color: this.color } : {}),
+        label: this.label,
+        mode: this.mode,
+        style: this.style,
+        ...(this.fontPreferences != null ? { fontPreferences: [...this.fontPreferences] } : {}),
+        target: this.target,
+        val: this.variableName,
+        ...(this.mode === 3
+          ? { sliderMin: this.sliderMin, sliderMax: this.sliderMax, isDiscrete: this.isDiscrete }
+          : {}),
+        ...(this.mode === 4 ? { width: this.width, height: this.height } : {})
+      }
+      return { config: clean, changed: true }
+    }
+    const patched = this.jsonSource.patch(current)
+    return { config: patched.value as RawMonitorConfig, changed: patched.changed }
+  }
+
+  export(forcePersistId = false): RawMonitorConfig {
+    return this.exportConfig(forcePersistId).config
   }
 }

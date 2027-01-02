@@ -9,8 +9,9 @@
 import { zip, unzip, type Zippable } from '@/utils/zip'
 import { filename } from '@/utils/path'
 import { ProjectType } from '@/apis/project'
-import type { ProjectMetadata, ProjectSerialized } from '../project'
+import type { PortableMetaSource, ProjectMetadata, ProjectSerialized } from '../project'
 import { File as LazyFile, type Files as LazyFiles } from './file'
+import { fileEntries, setFile } from './project-path'
 import { fromPortableLayout, toPortableLayout } from './portable-layout'
 
 /** Helpers for loading project from or saving project to xbp files. */
@@ -18,8 +19,8 @@ export class XbpHelpers {
   load(file: globalThis.File): Promise<ProjectSerialized> {
     return load(file)
   }
-  save({ metadata, files }: ProjectSerialized, signal?: AbortSignal) {
-    return save(metadata, files, signal)
+  save(serialized: ProjectSerialized, signal?: AbortSignal) {
+    return save(serialized.metadata, serialized.files, signal, serialized.portableMeta)
   }
 }
 
@@ -29,16 +30,21 @@ export async function load(xbpFile: File) {
   const files: LazyFiles = {}
   const unzipped = await unzip(new Uint8Array(await xbpFile.arrayBuffer()))
   for (const [path, bytes] of Object.entries(unzipped)) {
-    files[path] = new LazyFile(filename(path), async () => bytes.buffer)
+    setFile(files, path, new LazyFile(filename(path), async () => bytes.buffer))
   }
   return fromPortableLayout(files, ProjectType.Game)
 }
 
-export async function save(metadata: ProjectMetadata, files: LazyFiles, signal?: AbortSignal) {
+export async function save(
+  metadata: ProjectMetadata,
+  files: LazyFiles,
+  signal?: AbortSignal,
+  portableMeta?: PortableMetaSource
+) {
   const zippable: Zippable = {}
   await Promise.all(
-    Object.entries(toPortableLayout({ metadata, files })).map(async ([path, file]) => {
-      if (file != null) zippable[path] = new Uint8Array(await file.arrayBuffer(signal))
+    fileEntries(toPortableLayout({ metadata, files, portableMeta })).map(async ([path, file]) => {
+      zippable[path] = new Uint8Array(await file.arrayBuffer(signal))
     })
   )
   const zipped = await zip(zippable, { level: 6, signal })

@@ -73,13 +73,7 @@ const handleConfirm = async () => {
       }
     },
     () => {
-      sprite.removeAnimation(props.animation.id)
-      if (preserveCostumes.value) {
-        for (const costume of props.animation.costumes) {
-          const clonedCostume = costume.clone()
-          sprite.addCostume(clonedCostume)
-        }
-      }
+      sprite.removeAnimation(props.animation.id, { removeUnusedFrames: !preserveCostumes.value })
     }
   )
   emit('resolved')

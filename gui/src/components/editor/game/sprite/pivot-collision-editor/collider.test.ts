@@ -33,7 +33,7 @@ describe('physical collider geometry', () => {
     })
     const costume = Costume.load(
       { name: 'body', path: 'body.png', x: 100, y: 75, bitmapResolution: 4 },
-      { '/body.png': file },
+      { 'body.png': file },
       { basePath: '', includeId: false }
     )
     const sprite = new Sprite('Loaded', '', {

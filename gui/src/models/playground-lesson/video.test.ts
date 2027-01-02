@@ -21,10 +21,10 @@ describe('Video', () => {
 
     const exported = video.export()
     expect(await toConfig(exported['assets/videos/step-to/index.json']!)).toEqual({
-      path: 'video.mp4',
+      path: 'step-to.mp4',
       builder_id: 'video-id'
     })
-    expect(await toText(exported['assets/videos/step-to/video.mp4']!)).toBe('video')
+    expect(await toText(exported['assets/videos/step-to/step-to.mp4']!)).toBe('video')
   })
 
   it('loads every declared video', async () => {
@@ -40,16 +40,16 @@ describe('Video', () => {
     video.setName('intro')
 
     const exported = video.export()
-    expect(Object.keys(exported).sort()).toEqual(['assets/videos/intro/index.json', 'assets/videos/intro/video.mp4'])
-    expect(await toConfig(exported['assets/videos/intro/index.json']!)).toMatchObject({ path: 'video.mp4' })
+    expect(Object.keys(exported).sort()).toEqual(['assets/videos/intro/index.json', 'assets/videos/intro/original.mp4'])
+    expect(await toConfig(exported['assets/videos/intro/index.json']!)).toMatchObject({ path: 'original.mp4' })
   })
 
   it('exports the updated file path after replacing a video', async () => {
     const video = new Video('step-to', fromText('step-to.mp4', 'video'))
     video.setFile(fromText('step-to.webm', 'replacement'))
     const files = video.export()
-    expect(await toConfig(files['assets/videos/step-to/index.json']!)).toMatchObject({ path: 'video.webm' })
-    expect(await toText(files['assets/videos/step-to/video.webm']!)).toBe('replacement')
+    expect(await toConfig(files['assets/videos/step-to/index.json']!)).toMatchObject({ path: 'step-to.webm' })
+    expect(await toText(files['assets/videos/step-to/step-to.webm']!)).toBe('replacement')
   })
 
   it('rejects names that cannot identify a video directory', () => {
@@ -136,6 +136,7 @@ describe('optional video dimensions', () => {
     files['assets/videos/step-to/index.json'] = fromConfig('index.json', { path: 'step-to.mp4', ...dimensions })
     const video = await Video.load('step-to', files)
     expect(video?.aspectRatio).toBeNull()
-    expect(await toConfig(video!.export()['assets/videos/step-to/index.json']!)).not.toHaveProperty('width')
+    expect(video?.width).toBeNull()
+    expect(video?.height).toBeNull()
   })
 })

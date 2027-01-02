@@ -130,7 +130,7 @@ describe('Project', () => {
       expect(loadedSprite.costumes.map((c) => c.name)).toEqual(['', 'costume-'])
       expect(project.stage.backdrops.map((b) => b.name)).toEqual(['', 'backdrop-'])
       expect(loadedSprite.animations[0].name).toBe('')
-      expect(loadedSprite.animations[0].costumes[0].name).toBe('')
+      expect(loadedSprite.animations[0].costumes[0].name).toBe('__animation__')
       expect(loadedSprite.getAnimationBoundStates(loadedSprite.animations[0].id)).toContain(State.Default)
       const loadedImages = [
         ...loadedSprite.costumes.map((c) => c.img),
@@ -212,8 +212,8 @@ describe('Project', () => {
       expect(sprite.defaultCostume).toBe(sprite.costumes[0])
       expect(animation.name).toBe('')
       expect(animation.sprite).toBe(sprite)
-      expect(animation.costumes[0].name).toBe('')
-      expect(animation.costumes[0].parent).toBe(animation)
+      expect(animation.costumes[0].name).toBe('__animation__')
+      expect(animation.costumes[0].parent).toBe(sprite)
       expect(sprite.getAnimationBoundStates(animation.id)).toEqual([State.Default, State.Die])
       expect(animation.sound).toBe(sound.id)
       expect(sound.name).toBe(longName)

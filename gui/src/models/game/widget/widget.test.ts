@@ -72,7 +72,7 @@ describe('Monitor.load', () => {
   it('inherits project font preferences when fontPreferences is null', () => {
     const monitor = Monitor.load({ ...score, fontPreferences: null })
     expect(monitor.fontPreferences).toBeNull()
-    expect(monitor.clone().export()).not.toHaveProperty('fontPreferences')
+    expect(monitor.clone().export().fontPreferences).toBeNull()
   })
 
   it.each(['"Arial"', '["Arial",42]', '[null]'])('rejects malformed fontPreferences %s', (json) => {
@@ -101,26 +101,15 @@ describe('Monitor.load', () => {
     expect(Monitor.load(exported)).toMatchObject(config)
   })
 
-  it.each([1, 2, 3, 4])('should default missing fields for mode %i', (mode) => {
+  it.each([1, 2, 3, 4])('should default missing fields for mode %i without injecting omitted keys', (mode) => {
     const monitor = Monitor.load({ type: 'monitor', name: 'monitor1', val: 'value', mode })
     expect(monitor.fontPreferences).toBeNull()
     expect(monitor).toMatchObject({ sliderMin: 0, sliderMax: 100, isDiscrete: true, width: 0, height: 0 })
     const exported = monitor.export()
     expect(exported).not.toHaveProperty('color')
     expect(exported).not.toHaveProperty('fontPreferences')
-    if (mode === 3) {
-      expect(exported).toMatchObject({ sliderMin: 0, sliderMax: 100, isDiscrete: true })
-    } else {
-      expect(exported).not.toHaveProperty('sliderMin')
-      expect(exported).not.toHaveProperty('sliderMax')
-      expect(exported).not.toHaveProperty('isDiscrete')
-    }
-    if (mode === 4) {
-      expect(exported).toMatchObject({ width: 0, height: 0 })
-    } else {
-      expect(exported).not.toHaveProperty('width')
-      expect(exported).not.toHaveProperty('height')
-    }
+    expect(exported).not.toHaveProperty('sliderMin')
+    expect(exported).not.toHaveProperty('width')
   })
 
   it('should default target to empty string when not provided', () => {
@@ -134,7 +123,7 @@ describe('Monitor.load', () => {
     expect(monitor.style).toEqual('default')
     expect(monitor.target).toEqual('')
     expect(monitor.variableName).toEqual('score')
-    expect(monitor.export().style).toEqual('default')
+    expect(monitor.export().style).toBeUndefined()
   })
 
   it('should load val without legacy prefix', () => {
@@ -170,7 +159,7 @@ describe('Monitor.load', () => {
     expect(monitor.export().style).toEqual('scratch')
   })
 
-  it('should fall back to default style when style is unsupported', () => {
+  it('should fall back to default style when style is unsupported while preserving raw input', () => {
     const monitor = Monitor.load({
       type: 'monitor',
       name: 'monitor1',
@@ -179,7 +168,7 @@ describe('Monitor.load', () => {
       val: 'score'
     })
     expect(monitor.style).toEqual('default')
-    expect(monitor.export().style).toEqual('default')
+    expect(monitor.export().style).toEqual('unsupported')
   })
 
   it('should load val with legacy getVar: prefix', () => {

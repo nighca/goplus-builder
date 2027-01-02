@@ -2,9 +2,11 @@ import { reactive } from 'vue'
 import { nanoid } from 'nanoid'
 
 import { isSvgMimeType } from '@/utils/file'
-import { encodeFilename, extname, resolve } from '@/utils/path'
+import { encodeFilename, extname } from '@/utils/path'
 import { adaptImg } from '@/utils/spx'
 import { File, type Files } from '../common/file'
+import { FileSlot, MediaPlanner, ProjectInput, cloneMediaOrigin, type MediaOrigin } from '../common/project-io'
+import { JsonSource, type JsonObject } from '../common/source'
 import { ImageAsset } from './common/image-asset'
 import { getCostumeName, validateCostumeName } from './common/asset-name'
 import type { Sprite } from './sprite'
@@ -59,10 +61,19 @@ export type CostumeExportLoadOptions = {
   basePath: string
   includeId?: boolean
   namePrefix?: string
+  runtimeId?: string
+  legacyPivotOffset?: { x: number; y: number }
+}
+
+type CostumeOrigins = {
+  persistedId: string | null
+  jsonSource: JsonSource<RawCostumeConfig> | null
+  mediaOrigin: MediaOrigin | null
 }
 
 export class Costume extends ImageAsset {
   id: string
+  private persistedId: string | null
 
   parent: Sprite | Animation | null = null
   setParent(parent: Sprite | Animation | null) {
@@ -97,22 +108,49 @@ export class Costume extends ImageAsset {
     this.faceRight = faceRight
   }
 
-  constructor(name: string, file: File, inits?: CostumeInits) {
+  private readonly jsonSource: JsonSource<RawCostumeConfig> | null
+  private readonly mediaOrigin: MediaOrigin | null
+
+  constructor(name: string, file: File, inits?: CostumeInits, origins?: CostumeOrigins) {
     super(file, inits?.bitmapResolution)
     this.name = name
     this.pivot = inits?.pivot ?? { x: 0, y: 0 }
     this.faceRight = inits?.faceRight ?? 0
-    this.id = inits?.id ?? nanoid()
+    this.id = origins?.persistedId ?? inits?.id ?? nanoid()
+    this.persistedId = origins != null ? origins.persistedId : inits?.id ?? null
+    this.jsonSource = origins?.jsonSource ?? null
+    this.mediaOrigin = origins?.mediaOrigin ?? null
     return reactive(this) as this
   }
 
-  clone(preserveId = false) {
-    return new Costume(this.name, this.img, {
-      id: preserveId ? this.id : undefined,
-      pivot: this.pivot,
-      faceRight: this.faceRight,
-      bitmapResolution: this.bitmapResolution
-    })
+  /** Whether this costume's pivot or bitmapResolution differs from its loaded baseline. */
+  hasPivotOrResolutionChanged(): boolean {
+    if (this.jsonSource == null) return true
+    const expectedX = this.pivot.x * this.bitmapResolution
+    const expectedY = this.pivot.y * this.bitmapResolution
+    return (
+      expectedX !== this.jsonSource.baseline.x ||
+      expectedY !== this.jsonSource.baseline.y ||
+      this.bitmapResolution !== this.jsonSource.baseline.bitmapResolution
+    )
+  }
+
+  clone(preserveId = false, cloneMap = new Map<FileSlot, FileSlot>()) {
+    return new Costume(
+      this.name,
+      this.img,
+      {
+        id: preserveId ? this.id : undefined,
+        pivot: { ...this.pivot },
+        faceRight: this.faceRight,
+        bitmapResolution: this.bitmapResolution
+      },
+      {
+        persistedId: preserveId ? this.persistedId : null,
+        jsonSource: this.jsonSource?.clone() ?? null,
+        mediaOrigin: cloneMediaOrigin(this.mediaOrigin, this.img, cloneMap)
+      }
+    )
   }
 
   /**
@@ -140,58 +178,127 @@ export class Costume extends ImageAsset {
   }
 
   static load(
-    {
-      builder_id: id,
+    rawConfig: RawCostumeConfig,
+    filesOrInput: Files | ProjectInput,
+    { basePath, includeId = true, runtimeId, legacyPivotOffset }: CostumeExportLoadOptions
+  ) {
+    const input = filesOrInput instanceof ProjectInput ? filesOrInput : new ProjectInput(filesOrInput)
+    const {
+      builder_id: rawId,
       name,
       path,
       x = 0,
       y = 0,
+      faceRight = 0,
       bitmapResolution = 1,
       imageWidth,
-      imageHeight,
-      ...inits
-    }: RawCostumeConfig,
-    files: Files,
-    { basePath, includeId }: CostumeExportLoadOptions
-  ) {
+      imageHeight
+    } = rawConfig
     if (name == null) throw new Error(`name expected for costume`)
     if (path == null) throw new Error(`path expected for costume ${name}`)
-    const file = files[resolve(basePath, path)]
-    if (file == null) throw new Error(`file ${path} for costume ${name} not found`)
+    const { file, origin: mediaOrigin } = input.claimMedia(basePath, path)
     if (imageWidth != null && imageHeight != null && file.meta.imgSize == null) {
       file.meta.imgSize = { width: imageWidth, height: imageHeight }
     }
-    return new Costume(name, file, {
-      ...inits,
+    const pivot: Pivot = {
+      x: x / bitmapResolution + (legacyPivotOffset?.x ?? 0),
+      y: y / bitmapResolution - (legacyPivotOffset?.y ?? 0)
+    }
+    const persistedId = includeId ? rawId ?? null : null
+    const hasDims = imageWidth != null && imageHeight != null
+    const baseline: RawCostumeConfig = {
+      name,
+      path,
+      x: pivot.x * bitmapResolution,
+      y: pivot.y * bitmapResolution,
+      faceRight,
       bitmapResolution,
-      pivot: {
-        x: x / bitmapResolution,
-        y: y / bitmapResolution
+      builder_id: persistedId ?? undefined,
+      imageWidth: hasDims ? imageWidth : undefined,
+      imageHeight: hasDims ? imageHeight : undefined
+    }
+    const jsonSource = new JsonSource(rawConfig as JsonObject, baseline)
+    const costume = new Costume(
+      name,
+      file,
+      {
+        id: persistedId ?? runtimeId,
+        bitmapResolution,
+        pivot,
+        faceRight
       },
-      id: includeId ? id : undefined
+      { persistedId, jsonSource, mediaOrigin }
+    )
+    return costume
+  }
+
+  collectMedia(planner: MediaPlanner, ownerDir: string, useId: string, namePrefix = '') {
+    const name = namePrefix + this.name
+    planner.addMedia({
+      id: useId,
+      file: this.img,
+      origin: this.mediaOrigin,
+      ownerDir,
+      preferredName: encodeFilename('costume-' + name + extname(this.img.name))
     })
   }
 
-  export({ basePath, includeId = true, namePrefix = '' }: CostumeExportLoadOptions): [RawCostumeConfig, Files] {
+  exportConfig(
+    resolvedPath: string,
+    {
+      includeId = true,
+      namePrefix = '',
+      forceWritePivot = false
+    }: { includeId?: boolean; namePrefix?: string; forceWritePivot?: boolean } = {}
+  ): { config: RawCostumeConfig; changed: boolean } {
     const name = namePrefix + this.name
-    // NOTE: Keep the filename stem nonempty so empty names retain their extension after reload.
-    const filename = encodeFilename('costume-' + name + extname(this.img.name))
-    const config: RawCostumeConfig = {
+    const isImageReplaced = this.mediaOrigin == null || this.img !== this.mediaOrigin.slot.sourceFile
+    const hadDimsInRaw =
+      this.jsonSource != null && this.jsonSource.raw.imageWidth != null && this.jsonSource.raw.imageHeight != null
+    const emitDims = this.rawSize != null && (this.jsonSource == null || isImageReplaced || hadDimsInRaw)
+    const current: RawCostumeConfig = {
       x: this.pivot.x * this.bitmapResolution,
       y: this.pivot.y * this.bitmapResolution,
       faceRight: this.faceRight,
       bitmapResolution: this.bitmapResolution,
       name,
-      path: filename
+      path: resolvedPath,
+      builder_id: includeId ? this.persistedId ?? undefined : undefined,
+      imageWidth: emitDims ? this.rawSize!.width : undefined,
+      imageHeight: emitDims ? this.rawSize!.height : undefined
     }
-    if (includeId) config.builder_id = this.id
-    if (this.rawSize != null) {
-      config.imageWidth = this.rawSize.width
-      config.imageHeight = this.rawSize.height
+    if (this.jsonSource == null) {
+      const clean: RawCostumeConfig = {
+        x: current.x,
+        y: current.y,
+        faceRight: current.faceRight,
+        bitmapResolution: current.bitmapResolution,
+        name: current.name,
+        path: current.path
+      }
+      if (includeId) clean.builder_id = this.persistedId ?? this.id
+      if (current.imageWidth != null && current.imageHeight != null) {
+        clean.imageWidth = current.imageWidth
+        clean.imageHeight = current.imageHeight
+      }
+      return { config: clean, changed: true }
     }
-    const files = {
-      [resolve(basePath, filename)]: this.img
-    }
-    return [config, files]
+    const patched = this.jsonSource.patch(current, (draft) => {
+      if (forceWritePivot) {
+        draft.x = current.x
+        draft.y = current.y
+      }
+    })
+    return { config: patched.value as RawCostumeConfig, changed: patched.changed }
+  }
+
+  export({ basePath, includeId = true, namePrefix = '' }: CostumeExportLoadOptions): [RawCostumeConfig, Files] {
+    const planner = new MediaPlanner()
+    const useId = `costume:${this.id}`
+    this.collectMedia(planner, basePath, useId, namePrefix)
+    planner.plan()
+    const resolvedPath = planner.getRelativePath(useId)
+    const { config } = this.exportConfig(resolvedPath, { includeId, namePrefix })
+    return [config, planner.buildFiles({})]
   }
 }
